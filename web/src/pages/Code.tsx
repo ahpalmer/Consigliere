@@ -36,7 +36,9 @@ export function Code() {
       <div className="page-head">
         <div>
           <h1>Code</h1>
-          <p className="muted">Claude Code on the dev box. Open a session here, then work in it from the Claude app → Code.</p>
+          <p className="muted">
+            Claude Code on the dev box. Open a session here, then work in it from the Claude app → Code. <Link to="/code/voice">Voice check</Link>
+          </p>
         </div>
       </div>
       <div className="stack">
