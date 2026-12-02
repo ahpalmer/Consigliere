@@ -36,7 +36,8 @@ sequenceDiagram
 
   Each write bumps a counter (`seq`), so the page knows when there's something new. Checked on the dev box with
   Claude Code 2.1.331: hooks from `--settings` run, `Stop` carries `last_assistant_message`, and a hook sees its tmux
-  pane.
+  pane. End to end (M27): an interactive session in tmux, a prompt typed in with the agent's `send_input`, and the
+  agent's `latest_turn` reported "prompt" within a second and Claude's reply, word for word, a second later.
 
 ## Decisions
 
