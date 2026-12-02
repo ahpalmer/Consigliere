@@ -1597,3 +1597,46 @@ a.cal-day.weekend:hover {
 .cal-item.adventure {
   font-weight: 600;
 }
+
+/* --- to-dos on an idea (M22) --- */
+
+.checklist li.todo {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.todo-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.todo-main label {
+  flex: 1 1 12rem;
+}
+
+.todo-actions {
+  display: flex;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+
+.todo-notes {
+  margin: 0.25rem 0 0 1.9rem;
+}
+
+.add-todo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.add-todo input:not([type="date"]) {
+  flex: 1 1 14rem;
+}
+
+.done-todos {
+  margin-top: 0.75rem;
+}

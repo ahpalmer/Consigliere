@@ -370,7 +370,27 @@ export interface Idea {
   /** Times done, and the average stars they got (0 when never rated). */
   done: number;
   avgRating: number;
+  /** Its to-do list (M22): how many, and how many are still open. */
+  todos: number;
+  openTodos: number;
 }
+
+/** One step toward an idea (M22). */
+export interface Todo {
+  id: number;
+  ideaId: number;
+  text: string;
+  notes: string;
+  /** YYYY-MM-DD, or "". */
+  due: string;
+  done: boolean;
+  position: number;
+  source: "manual" | "suggested";
+  createdAt: string;
+  doneAt: string | null;
+}
+
+export type TodoInput = Partial<Pick<Todo, "text" | "notes" | "due" | "done">>;
 
 export type IdeaInput = Pick<Idea, "title" | "description" | "place" | "cost" | "duration" | "tags"> & { favorite?: boolean; source?: string };
 
@@ -495,6 +515,11 @@ export const api = {
   updateIdea: (id: number, i: IdeaInput) => send<Idea>("PUT", `/api/adventures/ideas/${id}`, i),
   favoriteIdea: (id: number, favorite: boolean) => send<Idea>("POST", `/api/adventures/ideas/${id}/favorite`, { favorite }),
   archiveIdea: (id: number) => send<{ archived: boolean }>("DELETE", `/api/adventures/ideas/${id}`),
+  idea: (id: number) => get<{ today: string; idea: Idea; todos: Todo[]; adventures: Adventure[] }>(`/api/adventures/ideas/${id}`),
+  addTodo: (ideaId: number, t: { text: string; notes?: string; due?: string }) => send<Todo>("POST", `/api/adventures/ideas/${ideaId}/todos`, t),
+  updateTodo: (id: number, t: TodoInput) => send<Todo>("PUT", `/api/adventures/todos/${id}`, t),
+  deleteTodo: (id: number) => send<{ deleted: boolean }>("DELETE", `/api/adventures/todos/${id}`),
+  orderTodos: (ideaId: number, ids: number[]) => send<{ todos: Todo[] }>("POST", `/api/adventures/ideas/${ideaId}/todos/order`, { ids }),
   weekends: (weeks = 13) => get<WeekendView>(`/api/adventures/weekends?weeks=${weeks}`),
   generateIdeas: (constraints: string) => send<{ ideas: IdeaInput[] }>("POST", "/api/adventures/generate", { constraints }),
 

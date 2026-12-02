@@ -578,6 +578,29 @@ func TestAdventures(t *testing.T) {
 		t.Fatal("not favorited")
 	}
 
+	// To-dos on the idea (M22).
+	ideaPath := "/api/adventures/ideas/" + strconv.FormatInt(idea.ID, 10)
+	var todo adventures.Todo
+	if status := f.do("POST", ideaPath+"/todos", `{"text":"Buy a map","due":"2026-11-20"}`, &todo); status != http.StatusCreated || todo.Text != "Buy a map" {
+		t.Fatalf("add to-do: %d %+v", status, todo)
+	}
+	if status := f.do("PUT", "/api/adventures/todos/"+strconv.FormatInt(todo.ID, 10), `{"done":true}`, &todo); status != http.StatusOK || !todo.Done || todo.Text != "Buy a map" {
+		t.Fatalf("tick to-do: %d %+v", status, todo)
+	}
+	if status := f.do("POST", ideaPath+"/todos", `{"text":""}`, nil); status != http.StatusBadRequest {
+		t.Fatalf("an empty to-do: %d", status)
+	}
+	var page struct {
+		Idea  adventures.Idea
+		Todos []adventures.Todo
+	}
+	if status := f.do("GET", ideaPath, "", &page); status != http.StatusOK || len(page.Todos) != 1 || page.Idea.Todos != 1 || page.Idea.OpenTodos != 0 {
+		t.Fatalf("idea page: %d %+v", status, page)
+	}
+	if status := f.do("GET", "/api/adventures/ideas/999", "", nil); status != http.StatusNotFound {
+		t.Fatalf("a missing idea: %d", status)
+	}
+
 	var a adventures.Adventure
 	if status := f.do("POST", "/api/adventures", `{"ideaId":`+strconv.FormatInt(idea.ID, 10)+`,"date":"2026-11-01"}`, &a); status != http.StatusCreated || a.Title != "Hike Umstead" {
 		t.Fatalf("plan: %d %+v", status, a)
