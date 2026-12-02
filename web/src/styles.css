@@ -1640,3 +1640,26 @@ a.cal-day.weekend:hover {
 .done-todos {
   margin-top: 0.75rem;
 }
+
+/* --- the bot's help with to-dos (M23) --- */
+
+.help,
+.suggestions {
+  margin-top: 0.5rem;
+  border-left: 3px solid var(--accent);
+  padding-left: 0.75rem;
+}
+
+.draft-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+
+.draft-box p {
+  margin: 0;
+}

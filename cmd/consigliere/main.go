@@ -216,7 +216,9 @@ func run(ctx context.Context, configPath, secretsPath string) error {
 			Catalog: catalog, Scoring: scoring, State: state, Usage: usage, Clock: clk,
 			Code:   codeBox,
 			Offers: &comp.Offers{DB: db, Clock: clk}, OfferReader: comp.Extractor{LLM: llmClient, Owner: cfg.Agent.OwnerName}, Pack: pack,
-			Adventures: adventureStore, Calendars: adventureCalendars, IdeaGenerator: adventures.Generator{LLM: llmClient, Owner: cfg.Agent.OwnerName, Store: adventureStore}}
+			Adventures: adventureStore, Calendars: adventureCalendars,
+			TodoPlanner:   adventures.Planner{LLM: llmClient, Owner: cfg.Agent.OwnerName, Store: adventureStore, Calendars: adventureCalendars},
+			IdeaGenerator: adventures.Generator{LLM: llmClient, Owner: cfg.Agent.OwnerName, Store: adventureStore}}
 	}
 
 	// Run until Ctrl+C / SIGTERM, then stop in order: polling, scheduling and the dashboard first, then background
