@@ -290,3 +290,37 @@ func TestGeneratorUsesRatingsAndCleansIdeas(t *testing.T) {
 		}
 	}
 }
+
+func TestStartingIdeasAreAddedOnce(t *testing.T) {
+	f := newFixture(t, `
+ideas:
+  - title: December Hunting Trip
+    place: North Carolina
+    duration: a weekend
+    tags: [Outdoors, Hunting]
+    favorite: true
+  - title: Bad cost
+    cost: cheap
+`)
+	settings, _, err := LoadSettings(f.pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.AddStartingIdeas(f.ctx, settings); err == nil || !strings.Contains(err.Error(), "Bad cost") {
+		t.Fatalf("want the invalid idea reported, got %v", err)
+	}
+	ideas, _ := f.store.Ideas(f.ctx, "", false)
+	if len(ideas) != 1 || ideas[0].Title != "December Hunting Trip" || !ideas[0].Favorite || strings.Join(ideas[0].Tags, ",") != "outdoors,hunting" {
+		t.Fatalf("ideas = %+v", ideas)
+	}
+
+	// Removing it from the bank doesn't bring it back, and neither does the daily job.
+	if err := f.store.ArchiveIdea(f.ctx, ideas[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	f.store.AddStartingIdeas(f.ctx, settings)
+	f.run(t)
+	if ideas, _ := f.store.Ideas(f.ctx, "", false); len(ideas) != 0 {
+		t.Fatalf("archived starting idea came back: %+v", ideas)
+	}
+}

@@ -36,11 +36,17 @@ func (s *Server) adventuresEnabled() bool {
 	return ok && err == nil
 }
 
+// adventuresOn serves the section only when it's set up, and first adds any starting ideas the settings file gained,
+// so they show up on the next page load rather than the next morning.
 func (s *Server) adventuresOn(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.adventuresEnabled() {
+		settings, ok, err := adventures.LoadSettings(s.Pack)
+		if s.Adventures == nil || !ok || err != nil {
 			writeError(w, http.StatusNotFound, "Adventures aren't set up (add "+adventures.SettingsPath+" to the data pack).")
 			return
+		}
+		if err := s.Adventures.AddStartingIdeas(r.Context(), settings); err != nil {
+			slog.Warn("couldn't add the starting adventure ideas", "err", err)
 		}
 		next(w, r)
 	}

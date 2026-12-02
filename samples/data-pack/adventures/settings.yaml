@@ -7,3 +7,13 @@ cadence_days: 14
 home: Raleigh, NC
 with: Sam's partner
 likes: Outdoors, good food, live music, small towns. Not crowds or long drives on a weeknight.
+
+# Ideas to start the idea bank with (optional). Each is added once, the first time the bot sees its title; after that
+# it's edited or removed on the dashboard, and changing or deleting it here does nothing. Only title is required.
+ideas:
+  - title: Sunrise hike at Hanging Rock
+    description: Out before dawn for the Moore's Wall overlook, then breakfast in Danbury.
+    place: Hanging Rock State Park
+    cost: $
+    duration: a day
+    tags: [outdoors, hiking]
