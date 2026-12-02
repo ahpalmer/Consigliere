@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,9 @@ func (r *Reminders) Run(ctx context.Context) error {
 		return err
 	}
 	s := r.Store
+	if err := s.AddStartingIdeas(ctx, settings); err != nil {
+		slog.Warn("couldn't add the starting adventure ideas", "err", err)
+	}
 	today := s.Today()
 	tomorrow := day(today, 1)
 

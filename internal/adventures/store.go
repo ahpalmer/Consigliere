@@ -40,6 +40,20 @@ type Settings struct {
 	With string `yaml:"with"`
 	// What you like and what to avoid, in your own words, for generated ideas.
 	Likes string `yaml:"likes"`
+	// Ideas to start the bank with. Each is added once, the first time the bot sees it (by title), and is then the
+	// bank's to edit or remove: changing it here does nothing, and removing it from the bank doesn't bring it back.
+	Ideas []StartingIdea `yaml:"ideas"`
+}
+
+// StartingIdea is an idea written in the settings file.
+type StartingIdea struct {
+	Title       string   `yaml:"title"`
+	Description string   `yaml:"description"`
+	Place       string   `yaml:"place"`
+	Cost        string   `yaml:"cost"`
+	Duration    string   `yaml:"duration"`
+	Tags        []string `yaml:"tags"`
+	Favorite    bool     `yaml:"favorite"`
 }
 
 func (s Settings) Cadence() int {
@@ -221,6 +235,35 @@ func (s *Store) ArchiveIdea(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// AddStartingIdeas adds the settings file's ideas that the bank hasn't seen yet, remembering each by title so it's
+// added only once. An invalid one is skipped (and reported) without holding up the rest.
+func (s *Store) AddStartingIdeas(ctx context.Context, settings Settings) error {
+	var bad []error
+	for _, seed := range settings.Ideas {
+		key := "adventures_starting_idea:" + strings.ToLower(strings.TrimSpace(seed.Title))
+		if _, seen, err := store.GetState(ctx, s.DB, key); err != nil || seen {
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		_, err := s.AddIdea(ctx, Idea{Title: seed.Title, Description: seed.Description, Place: seed.Place, Cost: seed.Cost,
+			Duration: seed.Duration, Tags: seed.Tags, Favorite: seed.Favorite})
+		var invalidErr *InvalidError
+		if errors.As(err, &invalidErr) {
+			bad = append(bad, fmt.Errorf("%s: idea %q: %w", SettingsPath, seed.Title, err))
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := store.SetState(ctx, s.DB, key, s.now()); err != nil {
+			return err
+		}
+	}
+	return errors.Join(bad...)
 }
 
 // Ideas lists the bank: favorites first, then the best rated, then the newest. Search matches title, description,
