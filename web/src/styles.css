@@ -1456,3 +1456,187 @@ details.panel summary {
   cursor: pointer;
   font-weight: 600;
 }
+
+/* --- the weekend calendar on Adventures (M21) --- */
+
+.weekend-cal {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.weekend-cal h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.cal-count {
+  font-family: var(--serif);
+  font-size: 1.6rem;
+  color: var(--good);
+}
+
+.cal-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.cal-key {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 3px;
+  border: 1px solid var(--line-strong);
+  margin-left: 0.4rem;
+}
+
+.cal-key.free,
+.cal-day.weekend.free {
+  background: var(--good-soft);
+  border-color: var(--good);
+}
+
+.cal-key.partly,
+.cal-day.weekend.partly {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+}
+
+.cal-key.booked,
+.cal-day.weekend.booked {
+  background: var(--bad-soft);
+  border-color: var(--bad);
+}
+
+.cal-months {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.cal-month h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+/* The weekdays are narrow and dim; Saturday and Sunday get most of the width. */
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, 3fr));
+  gap: 3px;
+}
+
+.cal-head {
+  font-size: 0.7rem;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.cal-head.weekend {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.cal-day {
+  min-height: 3.4rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+}
+
+.cal-day.weekday {
+  color: var(--ink-3);
+  background: var(--surface-2);
+  opacity: 0.55;
+  padding: 2px;
+  text-align: center;
+}
+
+.cal-day.weekend {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 3px 4px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+}
+
+a.cal-day.weekend:hover {
+  outline: 2px solid var(--good);
+}
+
+.cal-day.out {
+  visibility: hidden;
+}
+
+.cal-day.past {
+  opacity: 0.35;
+}
+
+.cal-date {
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+
+.cal-item {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.2;
+}
+
+.cal-item.free {
+  color: var(--ink-3);
+}
+
+.cal-item.adventure {
+  font-weight: 600;
+}
+
+/* --- to-dos on an idea (M22) --- */
+
+.checklist li.todo {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.todo-main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.todo-main label {
+  flex: 1 1 12rem;
+}
+
+.todo-actions {
+  display: flex;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+
+.todo-notes {
+  margin: 0.25rem 0 0 1.9rem;
+}
+
+.add-todo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.add-todo input:not([type="date"]) {
+  flex: 1 1 14rem;
+}
+
+.done-todos {
+  margin-top: 0.75rem;
+}

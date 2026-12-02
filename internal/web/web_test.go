@@ -578,6 +578,29 @@ func TestAdventures(t *testing.T) {
 		t.Fatal("not favorited")
 	}
 
+	// To-dos on the idea (M22).
+	ideaPath := "/api/adventures/ideas/" + strconv.FormatInt(idea.ID, 10)
+	var todo adventures.Todo
+	if status := f.do("POST", ideaPath+"/todos", `{"text":"Buy a map","due":"2026-11-20"}`, &todo); status != http.StatusCreated || todo.Text != "Buy a map" {
+		t.Fatalf("add to-do: %d %+v", status, todo)
+	}
+	if status := f.do("PUT", "/api/adventures/todos/"+strconv.FormatInt(todo.ID, 10), `{"done":true}`, &todo); status != http.StatusOK || !todo.Done || todo.Text != "Buy a map" {
+		t.Fatalf("tick to-do: %d %+v", status, todo)
+	}
+	if status := f.do("POST", ideaPath+"/todos", `{"text":""}`, nil); status != http.StatusBadRequest {
+		t.Fatalf("an empty to-do: %d", status)
+	}
+	var page struct {
+		Idea  adventures.Idea
+		Todos []adventures.Todo
+	}
+	if status := f.do("GET", ideaPath, "", &page); status != http.StatusOK || len(page.Todos) != 1 || page.Idea.Todos != 1 || page.Idea.OpenTodos != 0 {
+		t.Fatalf("idea page: %d %+v", status, page)
+	}
+	if status := f.do("GET", "/api/adventures/ideas/999", "", nil); status != http.StatusNotFound {
+		t.Fatalf("a missing idea: %d", status)
+	}
+
 	var a adventures.Adventure
 	if status := f.do("POST", "/api/adventures", `{"ideaId":`+strconv.FormatInt(idea.ID, 10)+`,"date":"2026-11-01"}`, &a); status != http.StatusCreated || a.Title != "Hike Umstead" {
 		t.Fatalf("plan: %d %+v", status, a)
@@ -600,6 +623,20 @@ func TestAdventures(t *testing.T) {
 	}
 	if status := f.do("POST", "/api/adventures/999/skip", `{}`, nil); status != http.StatusNotFound {
 		t.Fatalf("skip a missing one: %d", status)
+	}
+
+	// The weekend calendar works with no calendars set up: just the weekends and planned adventures.
+	f.do("POST", "/api/adventures", `{"title":"Kayak","date":"2026-10-31"}`, nil)
+	var weekends adventures.WeekendView
+	if status := f.do("GET", "/api/adventures/weekends?weeks=3", "", &weekends); status != http.StatusOK {
+		t.Fatalf("weekends: %d", status)
+	}
+	if len(weekends.Weekends) != 3 || weekends.Weekends[0].Saturday != "2026-10-31" || weekends.Weekends[0].State != "booked" ||
+		weekends.Weekends[1].State != "free" || len(weekends.Calendars) != 0 {
+		t.Fatalf("weekends: %+v", weekends)
+	}
+	if status := f.do("GET", "/api/adventures/weekends?weeks=99", "", nil); status != http.StatusBadRequest {
+		t.Fatalf("too many weeks: %d", status)
 	}
 
 	var generated struct{ Ideas []adventures.Idea }

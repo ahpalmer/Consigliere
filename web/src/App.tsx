@@ -3,6 +3,7 @@ import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "./api";
 import { SessionContext } from "./session";
 import { AdventureGenerate, AdventureHistory, AdventureIdeas, AdventuresUpcoming } from "./pages/Adventures";
+import { IdeaPage } from "./pages/IdeaPage";
 import { Board } from "./pages/Board";
 import { Code } from "./pages/Code";
 import { CodePlan } from "./pages/CodePlan";
@@ -126,6 +127,7 @@ export function App() {
             <>
               <Route path="/adventures" element={<AdventuresUpcoming />} />
               <Route path="/adventures/ideas" element={<AdventureIdeas />} />
+              <Route path="/adventures/ideas/:id" element={<IdeaPage />} />
               <Route path="/adventures/generate" element={<AdventureGenerate />} />
               <Route path="/adventures/history" element={<AdventureHistory />} />
             </>

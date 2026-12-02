@@ -43,6 +43,9 @@ type Anthropic struct{ ApiKey string }
 type Adventures struct {
 	// When the day's reminders go out: prep due, the day before, the day of, ratings, and the nudge.
 	ReminderCron string
+	// The weekend calendar (M21): a name ("Andrew") → that calendar's secret address in iCal format. Secrets only
+	// (Adventures:Calendars:<name>): anyone with the address can read the calendar.
+	Calendars map[string]string
 }
 
 type Agent struct {

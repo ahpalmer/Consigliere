@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/ahpalmer/consigliere/internal/adventures"
@@ -26,6 +27,127 @@ func (s *Server) adventureRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/adventures/ideas/{id}/favorite", s.adventuresOn(s.favoriteIdea))
 	mux.HandleFunc("DELETE /api/adventures/ideas/{id}", s.adventuresOn(s.archiveIdea))
 	mux.HandleFunc("POST /api/adventures/generate", s.adventuresOn(s.generateIdeas))
+	mux.HandleFunc("GET /api/adventures/weekends", s.adventuresOn(s.weekends))
+	mux.HandleFunc("GET /api/adventures/ideas/{id}", s.adventuresOn(s.ideaPage))
+	mux.HandleFunc("POST /api/adventures/ideas/{id}/todos", s.adventuresOn(s.addTodo))
+	mux.HandleFunc("POST /api/adventures/ideas/{id}/todos/order", s.adventuresOn(s.orderTodos))
+	mux.HandleFunc("PUT /api/adventures/todos/{id}", s.adventuresOn(s.updateTodo))
+	mux.HandleFunc("DELETE /api/adventures/todos/{id}", s.adventuresOn(s.deleteTodo))
+}
+
+// ideaPage is one idea with its to-do list (M22) and the adventures planned from it.
+func (s *Server) ideaPage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	idea, err := s.Adventures.Idea(r.Context(), id)
+	if err != nil {
+		adventureError(w, err)
+		return
+	}
+	todos, err := s.Adventures.Todos(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	planned, err := s.Adventures.FromIdea(r.Context(), id)
+	if err != nil {
+		serverError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"today": s.Adventures.Today(), "idea": idea, "todos": todos, "adventures": planned})
+}
+
+func (s *Server) addTodo(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct{ Text, Notes, Due string }
+	if !readJSON(w, r, &body) {
+		return
+	}
+	t, err := s.Adventures.AddTodo(r.Context(), id, body.Text, body.Notes, body.Due, "manual")
+	if err != nil {
+		adventureError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, t)
+}
+
+func (s *Server) orderTodos(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body struct{ IDs []int64 }
+	if !readJSON(w, r, &body) {
+		return
+	}
+	todos, err := s.Adventures.OrderTodos(r.Context(), id, body.IDs)
+	if err != nil {
+		adventureError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"todos": todos})
+}
+
+func (s *Server) updateTodo(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var body adventures.TodoInput
+	if !readJSON(w, r, &body) {
+		return
+	}
+	t, err := s.Adventures.UpdateTodo(r.Context(), id, body)
+	if err != nil {
+		adventureError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, t)
+}
+
+func (s *Server) deleteTodo(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := s.Adventures.DeleteTodo(r.Context(), id); err != nil {
+		adventureError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+// weekends is the weekend calendar (M21): ?from=YYYY-MM-DD (default today) and ?weeks= (default 13, about 3 months).
+func (s *Server) weekends(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	from := q.Get("from")
+	if from == "" {
+		from = s.Adventures.Today()
+	}
+	weeks := 13
+	if v := q.Get("weeks"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "weeks is a number")
+			return
+		}
+		weeks = n
+	}
+	cals := s.Calendars
+	if cals == nil {
+		cals = &adventures.Calendars{Clock: s.Clock, Location: s.Adventures.Location}
+	}
+	view, err := cals.Weekends(r.Context(), s.Adventures, from, weeks)
+	if err != nil {
+		adventureError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 func (s *Server) adventuresEnabled() bool {

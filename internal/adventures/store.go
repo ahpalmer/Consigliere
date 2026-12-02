@@ -94,6 +94,9 @@ type Idea struct {
 	// How it went the times it was done: count and average stars (0 when never rated).
 	Done      int     `json:"done"`
 	AvgRating float64 `json:"avgRating"`
+	// Its to-do list (M22): how many there are, and how many are still open.
+	Todos     int `json:"todos"`
+	OpenTodos int `json:"openTodos"`
 }
 
 // Adventure is one planned or past adventure.
@@ -160,12 +163,14 @@ func (i *Idea) clean() error {
 
 const ideaColumns = `i."Id", i."Title", i."Description", i."Place", i."Cost", i."Duration", i."Tags", i."Source", i."Favorite", i."CreatedAt",
 	(SELECT count(*) FROM "Adventures" a WHERE a."IdeaId" = i."Id" AND a."Status" = 'done'),
-	coalesce((SELECT avg(a."Rating") FROM "Adventures" a WHERE a."IdeaId" = i."Id" AND a."Rating" IS NOT NULL), 0)`
+	coalesce((SELECT avg(a."Rating") FROM "Adventures" a WHERE a."IdeaId" = i."Id" AND a."Rating" IS NOT NULL), 0),
+	(SELECT count(*) FROM "AdventureTodos" t WHERE t."IdeaId" = i."Id"),
+	(SELECT count(*) FROM "AdventureTodos" t WHERE t."IdeaId" = i."Id" AND t."Done" = 0)`
 
 func scanIdea(r interface{ Scan(...any) error }) (*Idea, error) {
 	var i Idea
 	var tags, created string
-	if err := r.Scan(&i.ID, &i.Title, &i.Description, &i.Place, &i.Cost, &i.Duration, &tags, &i.Source, &i.Favorite, &created, &i.Done, &i.AvgRating); err != nil {
+	if err := r.Scan(&i.ID, &i.Title, &i.Description, &i.Place, &i.Cost, &i.Duration, &tags, &i.Source, &i.Favorite, &created, &i.Done, &i.AvgRating, &i.Todos, &i.OpenTodos); err != nil {
 		return nil, err
 	}
 	i.Tags = []string{}
@@ -462,6 +467,11 @@ func (s *Store) Upcoming(ctx context.Context) ([]*Adventure, error) {
 }
 
 // History is everything done or skipped, newest first.
+// FromIdea is every adventure planned from an idea, newest first.
+func (s *Store) FromIdea(ctx context.Context, ideaID int64) ([]*Adventure, error) {
+	return s.list(ctx, `"IdeaId" = ? ORDER BY "Date" DESC, "Id" DESC`, ideaID)
+}
+
 func (s *Store) History(ctx context.Context) ([]*Adventure, error) {
 	return s.list(ctx, `"Status" <> 'planned' ORDER BY "Date" DESC, "Id" DESC`)
 }
