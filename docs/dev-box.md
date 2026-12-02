@@ -147,6 +147,12 @@ first, each with its details paragraph and any branch that says otherwise ("On f
 ones folded away; any other plan is shown as is. While the box sleeps, the page shows the last copy the bot read, and
 says when.
 
+Each open session also has **🎙 Voice** ([voice.md](voice.md)): tap, talk, and what you said is typed into the
+session after a 3-second countdown (tap to cancel), as if typed at its keyboard. When Claude finishes, its reply is
+read aloud (trimmed for listening), and if it stops to ask for approval the page says so; the screen stays on while
+the page is open. **Voice check** (top of the page)
+tries the phone's listening and speaking first.
+
 In Telegram, `/code` lists the same, `/code <repo>` opens a session (`/code <repo> new` for a fresh conversation),
 and `/code stop <session>` ends one.
 
@@ -160,9 +166,10 @@ How it works:
 
 - **The agent** (`deploy/dev/box/bin/dev-agent`, `dev-agent.service`, as `dev`) answers on the dev box's tailnet
   address, port 8790, and only to tailnet machines tagged `tag:consigliere` (it asks `tailscale whois` who's calling).
-  It can list, open and stop sessions, read each repo's state (git and `gh`, read only), and say how long the box
-  has been idle, nothing else. A session is a tmux session running `dev-session`, which starts
-  `claude [--continue] --remote-control=<name>` in `~/src/<repo>`. Over SSH, `tmux ls` lists them and
+  It can list, open and stop sessions, type a line into one of them and read back its latest turn (voice coding), read
+  each repo's state (git and `gh`, read only), and say how long the box has been idle, nothing else. A session is a tmux session running `dev-session`, which starts
+  `claude [--continue] --remote-control=<name> --settings /opt/consigliere-dev/claude-voice.json` in `~/src/<repo>`
+  (the settings add the voice hooks, `dev-voice-hook`, which write each turn to `~/.local/state/dev-voice/`). Over SSH, `tmux ls` lists them and
   `tmux attach -t <name>` shows the terminal (Ctrl+B then D to leave it running).
 - **Waking:** when the agent doesn't answer, the bot asks Azure for the VM's state and starts it, as its own identity
   (`id-consigliere-app`), which has a custom role on this one VM: read it, start it, and deallocate it. It can't change

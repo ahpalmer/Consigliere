@@ -83,6 +83,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/code", s.codeStatus)
 	mux.HandleFunc("POST /api/code/repos/{repo}/sessions", s.startCodeSession)
 	mux.HandleFunc("DELETE /api/code/sessions/{name}", s.stopCodeSession)
+	mux.HandleFunc("POST /api/code/sessions/{name}/say", s.sayToCodeSession)
+	mux.HandleFunc("GET /api/code/sessions/{name}/turn", s.codeSessionTurn)
 	mux.HandleFunc("GET /api/code/repos/{repo}/plan", s.codePlan)
 }
 

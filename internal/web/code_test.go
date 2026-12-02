@@ -115,3 +115,51 @@ func TestCodePageListsAndStartsSessions(t *testing.T) {
 		t.Fatalf("bad mode = %d", code)
 	}
 }
+
+func TestSayingIntoACodeSession(t *testing.T) {
+	var typed []string
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/sessions/A-1/turn":
+			_, _ = w.Write([]byte(`{"seq":3,"kind":"reply","at":"2026-12-02T21:55:47Z","text":"Done."}`))
+		case "/sessions/A-1/input":
+			var body struct{ Text string }
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			typed = append(typed, body.Text)
+			_, _ = w.Write([]byte(`{"sent":` + jsonString(body.Text) + `}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"no session"}`))
+		}
+	}))
+	defer agent.Close()
+	srv := codeServer(t, "dev_box:\n  agent: "+agent.URL+"\n  vm: /subscriptions/s/resourceGroups/g/providers/Microsoft.Compute/virtualMachines/v\n"+
+		"repos:\n  - { name: A, url: https://github.com/o/A.git }\n")
+
+	var out map[string]string
+	if code := codeRequest(t, srv, "POST", "/api/code/sessions/A-1/say", `{"text":"run the tests\nplease"}`, &out); code != http.StatusOK || out["sent"] != "run the tests please" {
+		t.Fatalf("say = %d %v", code, out)
+	}
+	if code := codeRequest(t, srv, "POST", "/api/code/sessions/A-1/say", `{"text":"  "}`, nil); code != http.StatusBadRequest {
+		t.Fatalf("empty = %d", code)
+	}
+	if code := codeRequest(t, srv, "POST", "/api/code/sessions/A-9/say", `{"text":"hi"}`, &out); code != http.StatusNotFound || !strings.Contains(out["error"], "ended") {
+		t.Fatalf("ended session = %d %v", code, out)
+	}
+	if len(typed) != 1 {
+		t.Fatalf("typed %q", typed)
+	}
+
+	var turn devbox.Turn
+	if code := codeRequest(t, srv, "GET", "/api/code/sessions/A-1/turn", "", &turn); code != http.StatusOK || turn.Seq != 3 || turn.Text != "Done." {
+		t.Fatalf("turn = %d %+v", code, turn)
+	}
+	if code := codeRequest(t, srv, "GET", "/api/code/sessions/A-9/turn", "", nil); code != http.StatusNotFound {
+		t.Fatalf("ended session's turn = %d", code)
+	}
+}
+
+func jsonString(s string) string {
+	raw, _ := json.Marshal(s)
+	return string(raw)
+}

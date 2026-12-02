@@ -78,6 +78,53 @@ func (s *Server) stopCodeSession(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// sayToCodeSession types what was said on the Voice page into a session (M26).
+func (s *Server) sayToCodeSession(w http.ResponseWriter, r *http.Request) {
+	if !s.codeEnabled() {
+		writeError(w, http.StatusNotFound, "no dev box set up")
+		return
+	}
+	var body struct{ Text string }
+	if !readJSON(w, r, &body) {
+		return
+	}
+	sent, err := s.Code.Say(r.Context(), r.PathValue("name"), body.Text)
+	var refused *devbox.AgentError
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]string{"sent": sent})
+	case errors.Is(err, devbox.ErrNothingToSay):
+		writeError(w, http.StatusBadRequest, "Nothing to send.")
+	case errors.As(err, &refused) && refused.Status == http.StatusNotFound:
+		writeError(w, http.StatusNotFound, "That session has ended. Open it again from the Code page.")
+	case errors.As(err, &refused):
+		writeError(w, http.StatusConflict, refused.Message)
+	default:
+		slog.Warn("couldn't type into a dev box session", "session", r.PathValue("name"), "err", err)
+		writeError(w, http.StatusBadGateway, "The dev box doesn't answer: "+err.Error())
+	}
+}
+
+// codeSessionTurn is a session's latest turn, for the Voice page to read aloud (M27).
+func (s *Server) codeSessionTurn(w http.ResponseWriter, r *http.Request) {
+	if !s.codeEnabled() {
+		writeError(w, http.StatusNotFound, "no dev box set up")
+		return
+	}
+	t, err := s.Code.Turn(r.Context(), r.PathValue("name"))
+	var refused *devbox.AgentError
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, t)
+	case errors.As(err, &refused) && refused.Status == http.StatusNotFound:
+		writeError(w, http.StatusNotFound, "That session has ended. Open it again from the Code page.")
+	case errors.As(err, &refused):
+		writeError(w, http.StatusConflict, refused.Message)
+	default:
+		writeError(w, http.StatusBadGateway, "The dev box doesn't answer: "+err.Error())
+	}
+}
+
 // codePlan is a repo's plan (M20): read from the dev box, or the last copy while it sleeps.
 func (s *Server) codePlan(w http.ResponseWriter, r *http.Request) {
 	if !s.codeEnabled() {

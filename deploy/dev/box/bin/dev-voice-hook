@@ -1,0 +1,79 @@
+#!/usr/bin/python3 -I
+"""Claude Code hook for voice coding (docs/voice.md). dev-session passes claude-voice.json, which runs this on
+UserPromptSubmit, Notification and Stop. It writes the session's latest turn to ~/.local/state/dev-voice/<session>.json
+for the agent's GET /sessions/<name>/turn: what kind it was, the text, and a counter that goes up each time.
+
+It never blocks Claude: it prints nothing, always exits 0, and gives up quietly outside a tmux session."""
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+
+STATE = os.path.expanduser("~/.local/state/dev-voice")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+TEXT_MAX = 20000
+
+
+def session_name():
+    pane = os.environ.get("TMUX_PANE")
+    if not pane:
+        return None
+    try:
+        out = subprocess.run(["tmux", "display-message", "-p", "-t", pane, "#S"], capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    name = out.stdout.strip()
+    return name if out.returncode == 0 and NAME.match(name) else None
+
+
+def turn(event):
+    """(kind, text) for the hook event, or None to leave the last turn as it is."""
+    name = event.get("hook_event_name")
+    if name == "UserPromptSubmit":
+        return "prompt", str(event.get("prompt") or "")[:500]
+    if name == "Stop":
+        return "reply", str(event.get("last_assistant_message") or "")[:TEXT_MAX]
+    if name == "Notification":
+        message = str(event.get("message") or "")
+        # "Waiting for your input" after a minute idle isn't news: the reply already said so.
+        if event.get("notification_type") == "idle_prompt" or "waiting for your input" in message.lower():
+            return None
+        return "waiting", message[:1000]
+    return None
+
+
+def main():
+    try:
+        event = json.load(sys.stdin)
+    except ValueError:
+        return
+    name = session_name()
+    found = turn(event) if isinstance(event, dict) else None
+    if not name or not found:
+        return
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    path = os.path.join(STATE, name + ".json")
+    seq = 0
+    try:
+        with open(path) as f:
+            seq = int(json.load(f).get("seq", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    kind, text = found
+    at = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    record = {"seq": seq + 1, "kind": kind, "at": at, "text": text, "sessionId": event.get("session_id", "")}
+    fd, tmp = tempfile.mkstemp(dir=STATE, prefix=".turn-")
+    with os.fdopen(fd, "w") as f:
+        json.dump(record, f)
+    os.replace(tmp, path)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:  # noqa: BLE001 - a hook must never get in Claude's way
+        pass
+    sys.exit(0)

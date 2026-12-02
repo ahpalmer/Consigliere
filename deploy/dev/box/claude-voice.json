@@ -1,0 +1,7 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/dev-voice-hook", "timeout": 10 }] }],
+    "Notification": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/dev-voice-hook", "timeout": 10 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "/usr/local/bin/dev-voice-hook", "timeout": 10 }] }]
+  }
+}
