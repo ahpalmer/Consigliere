@@ -41,6 +41,8 @@ type fakeBox struct {
 	idleSince    string
 	deallocates  int
 	noDeallocate bool
+	// M26: what was typed into sessions.
+	typed []string
 }
 
 func (f *fakeBox) agent(t *testing.T) *httptest.Server {
@@ -73,6 +75,14 @@ func (f *fakeBox) agent(t *testing.T) *httptest.Server {
 			}
 			w.WriteHeader(http.StatusNotFound)
 			_ = json.NewEncoder(w).Encode(map[string]string{"error": "no session Consigliere-1"})
+		case "POST /sessions/Consigliere-1/input":
+			var body struct{ Text string }
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			f.typed = append(f.typed, body.Text)
+			_ = json.NewEncoder(w).Encode(map[string]string{"sent": body.Text})
+		case "POST /sessions/Gone-1/input":
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "no session Gone-1"})
 		case "POST /sessions":
 			var body struct{ Repo, Mode string }
 			_ = json.NewDecoder(r.Body).Decode(&body)

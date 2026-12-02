@@ -9,6 +9,7 @@ dev-agent.service runs it as dev.
   GET    /repos                             each repo's branch, uncommitted changes, ahead/behind, last commit, open PRs
   GET    /activity                          since when nothing has happened: no session output, no one logged in
   GET    /plan/<repo>?path=docs/roadmap.md  the repo's plan file on its default branch, and where open branches differ
+  POST   /sessions/<name>/input {"text": ..} type a line into a session and press Enter (voice coding, docs/voice.md)
 
 A session is a tmux session named <repo>-<n> running dev-session, so it ends when Claude does, and over SSH
 `tmux attach -t <name>` shows the same terminal. Only tailnet machines tagged ALLOWED_TAG (the bot's) may ask, checked
@@ -92,6 +93,35 @@ def stop(name):
     if out.returncode != 0:
         return 500, {"error": f"tmux: {out.stderr.strip()}"}
     return 200, {"stopped": name}
+
+
+INPUT_MAX = 2000
+CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def clean_input(text):
+    """One line of plain text: newlines and tabs become spaces (so nothing is submitted partway), other control
+    characters go (so no keys slip in), and it's cut to INPUT_MAX characters."""
+    text = CONTROL.sub("", re.sub(r"[\r\n\t]+", " ", text))
+    return re.sub(r" {2,}", " ", text).strip()[:INPUT_MAX]
+
+
+def send_input(name, text):
+    """Returns (HTTP status, reply). Types into one of the agent's own sessions, as if at the keyboard."""
+    if name not in {s["name"] for s in sessions()}:
+        return 404, {"error": f"no session {name}"}
+    text = clean_input(text)
+    if not text:
+        return 400, {"error": "nothing to send"}
+    target = f"={name}:"
+    out = run("tmux", "send-keys", "-t", target, "-l", "--", text)
+    if out.returncode != 0:
+        return 500, {"error": f"tmux: {out.stderr.strip()}"}
+    time.sleep(0.3)  # let Claude Code take the text in before Enter, so Enter submits it rather than joining a paste
+    out = run("tmux", "send-keys", "-t", target, "Enter")
+    if out.returncode != 0:
+        return 500, {"error": f"tmux: {out.stderr.strip()}"}
+    return 200, {"sent": text}
 
 
 def git(repo, *args):
@@ -235,17 +265,31 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.caller_allowed():
             return
+        route = self.path.removeprefix("/sessions/")
+        if route != self.path and route.endswith("/input"):
+            name = route.removesuffix("/input")
+            if not NAME.match(name):
+                return self.reply(404, {"error": "not found"})
+            text = self.body(16384).get("text")
+            if not isinstance(text, str):
+                return self.reply(400, {"error": 'send {"text": ..}'})
+            return self.reply(*send_input(name, text))
         if self.path != "/sessions":
             return self.reply(404, {"error": "not found"})
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length)) if 0 < length <= 4096 else {}
-            repo, mode = body.get("repo"), body.get("mode")
-        except (ValueError, AttributeError):
-            repo = mode = None
+        body = self.body(4096)
+        repo, mode = body.get("repo"), body.get("mode")
         if not isinstance(repo, str) or not NAME.match(repo) or mode not in MODES:
             return self.reply(400, {"error": 'send {"repo": <name>, "mode": "continue" or "new"}'})
         self.reply(*start(repo, mode))
+
+    def body(self, limit):
+        """The request's JSON object, or {} when it's missing, too big or not an object."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length)) if 0 < length <= limit else {}
+        except ValueError:
+            return {}
+        return body if isinstance(body, dict) else {}
 
     def caller_allowed(self):
         if allowed(self.client_address[0]):

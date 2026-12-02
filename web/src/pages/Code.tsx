@@ -36,7 +36,9 @@ export function Code() {
       <div className="page-head">
         <div>
           <h1>Code</h1>
-          <p className="muted">Claude Code on the dev box. Open a session here, then work in it from the Claude app → Code.</p>
+          <p className="muted">
+            Claude Code on the dev box. Open a session here, then work in it from the Claude app → Code. <Link to="/code/voice">Voice check</Link>
+          </p>
         </div>
       </div>
       <div className="stack">
@@ -124,6 +126,9 @@ function RepoRow({ repo, onChange }: { repo: CodeRepo; onChange: () => void }) {
           <span className="muted">
             {s.name} (since {dateTime(s.startedAt)})
           </span>
+          <Link className="btn small" to={`/code/voice/${encodeURIComponent(s.name)}`}>
+            🎙 Voice
+          </Link>
           <button
             className="btn small ghost"
             disabled={busy}

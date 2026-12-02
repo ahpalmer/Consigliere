@@ -131,9 +131,10 @@ DEV_PACK_REPO=$DEV_PACK_REPO
 EOF
 rm -rf "$box.new" && mkdir -p "$box.new"
 echo "$DEV_FILES" | base64 -d | tar -xz -C "$box.new" --strip-components=1
+rm -rf "$box.new"/bin/__pycache__ # Python bytecode from a checkout, never needed on the box
 chown -R root:root "$box.new" && chmod -R go-w,a+rX "$box.new" && chmod 755 "$box.new"/bin/* "$box.new/pre-push"
 rm -rf "$box" && mv "$box.new" "$box"
-cp "$box"/bin/* /usr/local/bin/ # gh here wraps /usr/local/gh/bin/gh
+find "$box"/bin -maxdepth 1 -type f -exec cp {} /usr/local/bin/ \; # files only; gh here wraps /usr/local/gh/bin/gh
 cp "$box"/*.service "$box"/*.timer /etc/systemd/system/
 systemctl daemon-reload
 

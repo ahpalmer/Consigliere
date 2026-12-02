@@ -471,5 +471,6 @@ export const api = {
   startCodeSession: (repo: string, mode: "continue" | "new") =>
     send<{ session: string; waking: boolean }>("POST", `/api/code/repos/${encodeURIComponent(repo)}/sessions`, { mode }),
   codePlan: (repo: string) => get<CodePlan>(`/api/code/repos/${encodeURIComponent(repo)}/plan`),
+  sayToCodeSession: (name: string, text: string) => send<{ sent: string }>("POST", `/api/code/sessions/${encodeURIComponent(name)}/say`, { text }),
   stopCodeSession: (name: string) => send<{ stopped: boolean }>("DELETE", `/api/code/sessions/${encodeURIComponent(name)}`),
 };
