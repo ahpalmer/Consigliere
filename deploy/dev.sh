@@ -36,7 +36,7 @@ setup)
   : "${DEV_PACK_REPO:?set DEV_PACK_REPO to the HTTPS clone URL of the data pack}"
   : "${GIT_USER_NAME:?set GIT_USER_NAME for commits made on the dev box}"
   : "${GIT_USER_EMAIL:?set GIT_USER_EMAIL (your GitHub noreply address) for commits made on the dev box}"
-  files=$(tar -czf - -C deploy/dev box | base64 -w0)
+  files=$(tar -czf - --exclude=__pycache__ -C deploy/dev box | base64 -w0)
   run_on_vm deploy/dev/setup.sh CONSIGLIERE_DEV_OK "KEY_VAULT_NAME=$vault" "AZURE_CLIENT_ID=$client_id" \
     "TS_HOSTNAME=$vm" "DEV_PACK_REPO=$DEV_PACK_REPO" "GIT_USER_NAME=$GIT_USER_NAME" "GIT_USER_EMAIL=$GIT_USER_EMAIL" \
     "DEV_FILES=$files"
