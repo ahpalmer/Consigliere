@@ -50,6 +50,8 @@ type Server struct {
 	Pack *datapack.Pack
 	// The Adventures section, when the data pack has adventures/settings.yaml.
 	Adventures    *adventures.Store
+	// The weekend calendar on Adventures (M21); nil or without calendars shows planned adventures only.
+	Calendars *adventures.Calendars
 	IdeaGenerator interface {
 		Generate(ctx context.Context, settings adventures.Settings, constraints string) ([]adventures.Idea, error)
 	}

@@ -602,6 +602,20 @@ func TestAdventures(t *testing.T) {
 		t.Fatalf("skip a missing one: %d", status)
 	}
 
+	// The weekend calendar works with no calendars set up: just the weekends and planned adventures.
+	f.do("POST", "/api/adventures", `{"title":"Kayak","date":"2026-10-31"}`, nil)
+	var weekends adventures.WeekendView
+	if status := f.do("GET", "/api/adventures/weekends?weeks=3", "", &weekends); status != http.StatusOK {
+		t.Fatalf("weekends: %d", status)
+	}
+	if len(weekends.Weekends) != 3 || weekends.Weekends[0].Saturday != "2026-10-31" || weekends.Weekends[0].State != "booked" ||
+		weekends.Weekends[1].State != "free" || len(weekends.Calendars) != 0 {
+		t.Fatalf("weekends: %+v", weekends)
+	}
+	if status := f.do("GET", "/api/adventures/weekends?weeks=99", "", nil); status != http.StatusBadRequest {
+		t.Fatalf("too many weeks: %d", status)
+	}
+
 	var generated struct{ Ideas []adventures.Idea }
 	f.do("POST", "/api/adventures/generate", `{"constraints":"rainy"}`, &generated)
 	if len(generated.Ideas) != 1 || generated.Ideas[0].Title != "Night hike near Raleigh, NC" || generated.Ideas[0].Description != "rainy" {
