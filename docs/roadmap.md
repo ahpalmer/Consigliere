@@ -23,21 +23,21 @@ local secrets file, never in the repo. Only one copy of a bot runs at a time.
 | **M9** | Package comparison: an incoming package vs the owner's current one, year by year, in plain code | Done |
 | **M11** | A high-priority source with no public feed: alert emails (job sites and company career sites) plus pasted details, re-score on demand | Done |
 | **M12** | One small VM per bot: systemd, secrets from Key Vault into memory, Tailscale, per-branch deploys | Done |
-| **M13** | Dashboard sections, starting with **Adventures**: idea bank, planning, reminders, ratings ([#6](https://github.com/ahpalmer/Consigliere/pull/6)) | Merged; turning it on is [on your list](#waiting-on-you) |
+| **M13** | Dashboard sections, starting with **Adventures**: idea bank, planning, reminders, ratings ([#6](https://github.com/ahpalmer/Consigliere/pull/6), [#13](https://github.com/ahpalmer/Consigliere/pull/13)) | Merged; turned on by Consigliere-data [#3](https://github.com/ahpalmer/Consigliere-data/pull/3), waiting on you |
 | **M14** | Fit the second bot's data pack and sources to its owner's field; move owner-specific bits into data | Blocked: waiting on you ([below](#waiting-on-you)) |
 | **M15** | MCP server as its own program, calling the bot's API | Planned: you're building it by hand |
 | **M16** | Dev box: a VM on the tailnet with Tailscale SSH and the toolchains, no Azure rights ([dev-box.md](dev-box.md)) | Done |
 | **M17** | Repos on the dev box: synced from a list, pushes with one scoped, expiring GitHub token | Done |
 | **M18** | A **Code** page: each repo active or not, Continue Coding / New Session open a Remote Control session, waking the VM | Done |
-| **M19** | More on the Code page: branch and changes per repo, stop a session, `/code` in Telegram, sleep when idle ([#8](https://github.com/ahpalmer/Consigliere/pull/8)) | Merged; deploying it is [on your list](#waiting-on-you) |
-| **M20** | The plan on the Code page: open a repo to read its roadmap, open milestones first ([#11](https://github.com/ahpalmer/Consigliere/pull/11)) | Built, waiting on you |
-| **M21** | Adventures: a weekend calendar from both Google calendars, weekdays dimmed, free weekends easy to count | Planned |
-| **M22** | Adventures: a to-do list on each idea (find a teacher, buy used gear, rent the beach house) | Planned |
-| **M23** | Adventures: the bot works through those to-dos with you (research, drafts, dates on free weekends, reminders) | Planned |
-| **M24** | Voice coding: plan talking to a Claude Code session hands-free, from the Code page | Planned |
-| **M25** | Voice coding: pick speech-to-text and text-to-speech | Planned |
-| **M26** | Voice coding: send what you say into a running Claude Code session | Planned |
-| **M27** | Voice coding: read Claude's reply back aloud, with the session left open | Planned |
+| **M19** | More on the Code page: branch and changes per repo, stop a session, `/code` in Telegram, sleep when idle ([#8](https://github.com/ahpalmer/Consigliere/pull/8)) | Merged; needs the setup fix [#19](https://github.com/ahpalmer/Consigliere/pull/19), then deploying ([your list](#waiting-on-you)) |
+| **M20** | The plan on the Code page: open a repo to read its roadmap, open milestones first ([#11](https://github.com/ahpalmer/Consigliere/pull/11)) | Merged; deploys with M19 |
+| **M21** | Adventures: a weekend calendar from both Google calendars, weekdays dimmed, free weekends easy to count ([#14](https://github.com/ahpalmer/Consigliere/pull/14)) | Built, waiting on you |
+| **M22** | Adventures: a to-do list on each idea (find a teacher, buy used gear, rent the beach house) ([#15](https://github.com/ahpalmer/Consigliere/pull/15)) | Built, waiting on you |
+| **M23** | Adventures: the bot works through those to-dos with you (research, drafts, dates on free weekends, reminders) ([#16](https://github.com/ahpalmer/Consigliere/pull/16)) | Built, waiting on you |
+| **M24** | Voice coding: plan talking to a Claude Code session hands-free, from the Code page ([#17](https://github.com/ahpalmer/Consigliere/pull/17)) | Built, waiting on you |
+| **M25** | Voice coding: pick speech-to-text and text-to-speech ([#18](https://github.com/ahpalmer/Consigliere/pull/18)) | Built, waiting on you |
+| **M26** | Voice coding: send what you say into a running Claude Code session ([#20](https://github.com/ahpalmer/Consigliere/pull/20)) | Built, waiting on you |
+| **M27** | Voice coding: read Claude's reply back aloud, with the session left open ([#21](https://github.com/ahpalmer/Consigliere/pull/21)) | Built, waiting on you |
 
 ## Details for open milestones
 
@@ -108,6 +108,12 @@ opens the database. **Planned:** you're building this one by hand, to learn how 
   into M19's branch after #8 had already gone in, so it never reached `main`; #11 is the same branch, aimed at `main`.
 
 **M21-M23: Adventures, continued.**
+**Built** (all waiting on you to merge, in order; each PR names the ones before it): M21 #14, M22 #15, M23 #16,
+M24 #17, M25 #18, M26 #20, M27 #21. What changed from the plan below: the calendar shows 3 months on Adventures →
+Upcoming, and tapping a free weekend starts planning on it; the bot's help never writes URLs itself (search links
+are built from its queries); voice coding reads each reply from Claude Code's own `Stop` hook rather than the
+transcript, and was tested end to end on the dev box with a real session.
+
 - **M21: the weekend calendar.** A month calendar at the top of Adventures, filled from your Google calendar and
   Josephine's. Weekdays are dimmed; Saturdays and Sundays are big and marked busy or free, with a count of free
   weekends in the next few months up top. Only weekend events are kept (title and time; nothing stored past the
@@ -148,12 +154,20 @@ Things only you can do. Each one unblocks or finishes a milestone.
 
 - [ ] **M14:** talk through the second bot's owner's field with them (target roles, where they'd move, pay, which job
   sites and alerts they use), then tell me. Until then their data pack and sources stay as they are.
-- [ ] **M13:** turn Adventures on: add `adventures/settings.yaml` to the data pack (copy the sample in
-  `samples/data-pack/adventures/`: `cadence_days`, `home`, `with`, `likes`). It's merged but off until then.
-- [ ] **M19, M20:** merge #11 (M20 again; see its details). Then redeploy the dev box's infra (`az deployment sub
-  create -n consigliere-dev -l eastus2 -f infra/dev.bicep -p infra/dev.bicepparam`) so the bot may put the box to
-  sleep, and run `bash deploy/dev.sh setup` to install the new agent (repo details, Stop, idle time, plans).
-- [ ] **M21:** when it's built, copy the secret iCal address of your calendar and Josephine's (with her OK) into the
-  bot's Key Vault.
+- [ ] **M13:** merge Consigliere-data #3 (it adds `adventures/settings.yaml` with `home`, `with: Josephine` and the
+  December Hunting Trip). Then fill in `likes` in your own words, so generated ideas fit you.
+- [ ] **M19, M20:** merge #19 (the setup fix: without it `deploy/dev.sh setup` fails). Then from your PC, in the
+  Consigliere repo: redeploy the dev box's infra so the bot may put the box to sleep
+  (`az deployment sub create -n consigliere-dev -l eastus2 -f infra/dev.bicep -p infra/dev.bicepparam`), and install
+  the new agent (`bash deploy/dev.sh setup`, with `DEV_PACK_REPO`, `GIT_USER_NAME` and `GIT_USER_EMAIL` set as in
+  [dev-box.md](dev-box.md)).
+- [ ] **M21-M23:** merge #14, #15, #16 in that order. Then add the calendars: in Google Calendar, Settings → your
+  calendar → *Integrate calendar* → **Secret address in iCal format**, saved as the secret
+  `Adventures:Calendars:Andrew`; the same for Josephine's (with her OK) as `Adventures:Calendars:Josephine`; push
+  the secrets and restart ([dashboard.md](dashboard.md#connecting-a-calendar)).
+- [ ] **M24-M27:** merge #17, #18, #20, #21 in that order (after #19), run `bash deploy/dev.sh setup` again, then open
+  Code → **Voice check** on your phone to try listening and speaking. Sessions opened before the setup don't have the
+  voice hooks: stop and reopen them.
+- [ ] **This roadmap:** merge #12 last.
 - [ ] **M9:** when a real offer comes in, paste it on the pursuit page and check the numbers it reads.
 - [ ] **M11:** paste a few full postings on alert-email jobs and see whether the new scores feel right.
