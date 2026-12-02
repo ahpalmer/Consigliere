@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { api } from "../api";
 import { ErrorNote, Panel } from "../components";
 import { forListening, keepScreenOn, listen, speak, speechSupport, type Listening, type Speaking } from "../speech";
 
@@ -9,21 +10,25 @@ import { forListening, keepScreenOn, listen, speak, speechSupport, type Listenin
 export interface VoiceSettings {
   voice: string;
   rate: number;
+  /** Wait for a tap before sending, instead of the countdown. */
+  confirm: boolean;
 }
+
+const defaults: VoiceSettings = { voice: "", rate: 1.05, confirm: false };
 
 const settingsKey = "consigliere.voice";
 
 export function loadVoiceSettings(): VoiceSettings {
   try {
     const raw = localStorage.getItem(settingsKey);
-    if (raw) return { voice: "", rate: 1.05, ...(JSON.parse(raw) as Partial<VoiceSettings>) };
+    if (raw) return { ...defaults, ...(JSON.parse(raw) as Partial<VoiceSettings>) };
   } catch {
     // private mode, or blocked storage: the defaults
   }
-  return { voice: "", rate: 1.05 };
+  return defaults;
 }
 
-function saveVoiceSettings(s: VoiceSettings) {
+export function saveVoiceSettings(s: VoiceSettings) {
   try {
     localStorage.setItem(settingsKey, JSON.stringify(s));
   } catch {
@@ -181,6 +186,179 @@ export function VoiceCheck() {
           )}
         </div>
       </Panel>
+    </>
+  );
+}
+
+// --- talking to a session (M26) ---
+
+/** Seconds between hearing something and sending it, to cancel a bad transcription. */
+export const countdownSeconds = 3;
+
+type Phase = "idle" | "listening" | "pending" | "sending" | "sent";
+
+/** The Voice page for one session: tap, talk, and it's typed into the session after a short countdown. */
+export function VoiceSession() {
+  const name = useParams().name ?? "";
+  const support = speechSupport();
+  const voices = useVoices();
+  const [settings, setSettings] = useState(loadVoiceSettings);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [heard, setHeard] = useState("");
+  const [typed, setTyped] = useState("");
+  const [left, setLeft] = useState(countdownSeconds);
+  const [error, setError] = useState("");
+  const [log, setLog] = useState<{ who: "you" | "claude" | "note"; text: string }[]>([]);
+  const listening = useRef<Listening | null>(null);
+  const speaking = useRef<Speaking | null>(null);
+
+  useEffect(() => {
+    let release = () => {};
+    void keepScreenOn().then((r) => (release = r));
+    return () => {
+      release();
+      listening.current?.cancel();
+      speaking.current?.cancel();
+    };
+  }, []);
+
+  const say = (text: string) => {
+    speaking.current?.cancel();
+    speaking.current = speak(text, { rate: settings.rate, voice: pickVoice(voices, settings.voice) });
+    return speaking.current.done;
+  };
+
+  const send = async (text: string) => {
+    setPhase("sending");
+    setError("");
+    try {
+      const out = await api.sayToCodeSession(name, text);
+      setLog((l) => [...l, { who: "you", text: out.sent }]);
+      setHeard("");
+      setTyped("");
+      setPhase("sent");
+      void say("Sent.");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      setError(msg);
+      setPhase("idle");
+      void say("Couldn't send that. " + msg);
+    }
+  };
+
+  // The countdown: send when it reaches zero, unless cancelled (phase changes) first.
+  useEffect(() => {
+    if (phase !== "pending") return;
+    if (!Number.isFinite(left)) return;
+    if (left <= 0) {
+      void send(heard);
+      return;
+    }
+    const t = window.setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [phase, left]); // send and heard are read as of when the countdown ends
+
+  const hear = async () => {
+    speaking.current?.cancel();
+    setError("");
+    setHeard("");
+    setPhase("listening");
+    listening.current = listen({ onPartial: setHeard });
+    try {
+      const text = await listening.current.result;
+      setHeard(text);
+      if (!text) {
+        setPhase("idle");
+        return;
+      }
+      // With "wait for me", the countdown never runs out: only Send now sends.
+      setLeft(settings.confirm ? Number.POSITIVE_INFINITY : countdownSeconds);
+      setPhase("pending");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setPhase("idle");
+    }
+  };
+
+  const big =
+    phase === "listening"
+      ? "Listening… tap to stop"
+      : phase === "pending"
+        ? Number.isFinite(left)
+          ? `Sending in ${left}… tap to cancel`
+          : "Tap to cancel"
+        : phase === "sending"
+          ? "Sending…"
+          : "🎙 Tap and talk";
+
+  return (
+    <>
+      <Link to="/code" className="back">
+        ← Code
+      </Link>
+      <div className="page-head">
+        <div>
+          <h1>{name}</h1>
+          <p className="muted">Talk to this session. It keeps running in the Claude app too.</p>
+        </div>
+      </div>
+      {!support.listen && <p className="banner warn">This browser can't listen: use Safari on iPhone or Chrome, or type below.</p>}
+      <section className="panel voice-stage">
+        <button
+          className={`voice-btn${phase === "listening" || phase === "pending" ? " live" : ""}`}
+          disabled={!support.listen || phase === "sending"}
+          onClick={() => {
+            if (phase === "listening") listening.current?.stop();
+            else if (phase === "pending") {
+              setPhase("idle");
+              setHeard("");
+            } else void hear();
+          }}
+        >
+          {big}
+        </button>
+        <p className="voice-heard">{heard || <span className="muted">What it hears shows here, then it's sent.</span>}</p>
+        {phase === "pending" && (
+          <button className="btn small primary" onClick={() => void send(heard)}>
+            Send now
+          </button>
+        )}
+        <label className="inline-field small">
+          <input
+            type="checkbox"
+            checked={settings.confirm}
+            onChange={(e) => {
+              const next = { ...settings, confirm: e.target.checked };
+              setSettings(next);
+              saveVoiceSettings(next);
+            }}
+          />{" "}
+          Wait for me to tap Send (no countdown)
+        </label>
+        <ErrorNote message={error} />
+      </section>
+      <form
+        className="add-todo"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (typed.trim()) void send(typed);
+        }}
+      >
+        <input value={typed} placeholder="Or type to the session" aria-label="Type to the session" onChange={(e) => setTyped(e.target.value)} />
+        <button className="btn small" disabled={!typed.trim() || phase === "sending"}>
+          Send
+        </button>
+      </form>
+      {log.length > 0 && (
+        <ul className="voice-log">
+          {log.map((m, i) => (
+            <li key={i} className={m.who}>
+              <span className="muted small">{m.who === "you" ? "You" : m.who === "claude" ? "Claude" : ""}</span>
+              <p className="prewrap">{m.text}</p>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
