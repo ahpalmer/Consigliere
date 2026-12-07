@@ -1457,6 +1457,58 @@ details.panel summary {
   font-weight: 600;
 }
 
+/* --- voice (M25-M27) --- */
+
+.voice-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.voice-btn {
+  width: min(100%, 18rem);
+  min-height: 7rem;
+  border-radius: 1.5rem;
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.voice-btn.live {
+  background: var(--accent);
+  color: var(--accent-ink);
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+
+.voice-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@keyframes voice-pulse {
+  50% {
+    box-shadow: 0 0 0 0.6rem var(--accent-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-btn.live {
+    animation: none;
+  }
+}
+
+.voice-heard {
+  font-size: 1.1rem;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 40rem;
+}
+
 /* --- the weekend calendar on Adventures (M21) --- */
 
 .weekend-cal {
