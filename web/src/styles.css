@@ -1509,6 +1509,31 @@ details.panel summary {
   max-width: 40rem;
 }
 
+.voice-log {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.voice-log li {
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.voice-log li.you {
+  background: var(--accent-soft);
+  margin-left: 2rem;
+}
+
+.voice-log li p {
+  margin: 0.15rem 0 0;
+}
+
 /* --- the weekend calendar on Adventures (M21) --- */
 
 .weekend-cal {

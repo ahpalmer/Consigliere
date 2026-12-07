@@ -126,6 +126,9 @@ function RepoRow({ repo, onChange }: { repo: CodeRepo; onChange: () => void }) {
           <span className="muted">
             {s.name} (since {dateTime(s.startedAt)})
           </span>
+          <Link className="btn small" to={`/code/voice/${encodeURIComponent(s.name)}`}>
+            🎙 Voice
+          </Link>
           <button
             className="btn small ghost"
             disabled={busy}

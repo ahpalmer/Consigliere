@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { NavLink, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "./api";
 import { SessionContext } from "./session";
-import { VoiceCheck } from "./pages/Voice";
+import { VoiceCheck, VoiceSession } from "./pages/Voice";
 import { AdventureGenerate, AdventureHistory, AdventureIdeas, AdventuresUpcoming } from "./pages/Adventures";
 import { IdeaPage } from "./pages/IdeaPage";
 import { Board } from "./pages/Board";
@@ -125,6 +125,7 @@ export function App() {
           {code && <Route path="/code" element={<Code />} />}
           {code && <Route path="/code/:repo/plan" element={<CodePlan />} />}
           {code && <Route path="/code/voice" element={<VoiceCheck />} />}
+          {code && <Route path="/code/voice/:name" element={<VoiceSession />} />}
           {adventures && (
             <>
               <Route path="/adventures" element={<AdventuresUpcoming />} />
