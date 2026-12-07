@@ -6,8 +6,9 @@
 #   deploy/dev.sh github-token        checks a GitHub token and saves it, with its expiry, to its Key Vault
 #   deploy/dev.sh start | stop        starts it, or stops and deallocates it so compute stops billing
 #
-# Keys are prompted for, not echoed, and never printed. setup needs DEV_PACK_REPO (HTTPS clone URL of the data pack
-# with code/repos.yaml), GIT_USER_NAME and GIT_USER_EMAIL. Needs: az signed in, bash.
+# Keys are prompted for, not echoed, and never printed. The first setup needs DEV_PACK_REPO (HTTPS clone URL of the
+# data pack with code/repos.yaml), GIT_USER_NAME and GIT_USER_EMAIL; later ones keep what's on the box when they're
+# unset. .github/workflows/dev-box.yml reruns setup when a merge to main changes it. Needs: az signed in, bash.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=deploy/lib.sh
@@ -33,13 +34,14 @@ save() {
 
 case ${1:-} in
 setup)
-  : "${DEV_PACK_REPO:?set DEV_PACK_REPO to the HTTPS clone URL of the data pack}"
-  : "${GIT_USER_NAME:?set GIT_USER_NAME for commits made on the dev box}"
-  : "${GIT_USER_EMAIL:?set GIT_USER_EMAIL (your GitHub noreply address) for commits made on the dev box}"
+  # The first run needs all three; a rerun may leave them out and the box keeps what it has.
+  vars=()
+  for name in DEV_PACK_REPO GIT_USER_NAME GIT_USER_EMAIL; do
+    [[ -n ${!name:-} ]] && vars+=("$name=${!name}")
+  done
   files=$(tar -czf - --exclude=__pycache__ -C deploy/dev box | base64 -w0)
   run_on_vm deploy/dev/setup.sh CONSIGLIERE_DEV_OK "KEY_VAULT_NAME=$vault" "AZURE_CLIENT_ID=$client_id" \
-    "TS_HOSTNAME=$vm" "DEV_PACK_REPO=$DEV_PACK_REPO" "GIT_USER_NAME=$GIT_USER_NAME" "GIT_USER_EMAIL=$GIT_USER_EMAIL" \
-    "DEV_FILES=$files"
+    "TS_HOSTNAME=$vm" ${vars[@]+"${vars[@]}"} "DEV_FILES=$files"
   ;;
 tailscale-auth-key)
   read -rsp "Paste the Tailscale auth key: " key && echo
@@ -66,7 +68,7 @@ stop)
   az vm deallocate -g "$rg" -n "$vm" -o none && echo "$vm is stopped (deallocated)"
   ;;
 *)
-  sed -n '2,10p' "$0" >&2
+  sed -n '2,11p' "$0" >&2
   exit 2
   ;;
 esac
