@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/ahpalmer/consigliere/internal/adventures"
@@ -26,6 +27,35 @@ func (s *Server) adventureRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/adventures/ideas/{id}/favorite", s.adventuresOn(s.favoriteIdea))
 	mux.HandleFunc("DELETE /api/adventures/ideas/{id}", s.adventuresOn(s.archiveIdea))
 	mux.HandleFunc("POST /api/adventures/generate", s.adventuresOn(s.generateIdeas))
+	mux.HandleFunc("GET /api/adventures/weekends", s.adventuresOn(s.weekends))
+}
+
+// weekends is the weekend calendar (M21): ?from=YYYY-MM-DD (default today) and ?weeks= (default 13, about 3 months).
+func (s *Server) weekends(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	from := q.Get("from")
+	if from == "" {
+		from = s.Adventures.Today()
+	}
+	weeks := 13
+	if v := q.Get("weeks"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "weeks is a number")
+			return
+		}
+		weeks = n
+	}
+	cals := s.Calendars
+	if cals == nil {
+		cals = &adventures.Calendars{Clock: s.Clock, Location: s.Adventures.Location}
+	}
+	view, err := cals.Weekends(r.Context(), s.Adventures, from, weeks)
+	if err != nil {
+		adventureError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 func (s *Server) adventuresEnabled() bool {

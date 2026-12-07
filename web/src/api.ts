@@ -393,6 +393,36 @@ export interface Adventure {
   completedAt: string | null;
 }
 
+/** One occurrence of a calendar event on a weekend (M21). */
+export interface CalEvent {
+  calendar: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  /** Marked "free" in the calendar: shown, but the weekend still counts as free. */
+  free: boolean;
+  /** The weekend days it's on, YYYY-MM-DD. */
+  days: string[];
+}
+
+export type WeekendState = "free" | "partly" | "booked";
+
+export interface Weekend {
+  saturday: string;
+  sunday: string;
+  events: CalEvent[];
+  adventures: Adventure[];
+  state: WeekendState;
+}
+
+export interface WeekendView {
+  today: string;
+  calendars: string[];
+  errors: { calendar: string; message: string }[];
+  weekends: Weekend[];
+}
+
 export type AdventureInput = Pick<Adventure, "title" | "place" | "notes" | "date" | "time" | "prepNote" | "prepDue"> & { ideaId?: number | null };
 
 export const api = {
@@ -465,6 +495,7 @@ export const api = {
   updateIdea: (id: number, i: IdeaInput) => send<Idea>("PUT", `/api/adventures/ideas/${id}`, i),
   favoriteIdea: (id: number, favorite: boolean) => send<Idea>("POST", `/api/adventures/ideas/${id}/favorite`, { favorite }),
   archiveIdea: (id: number) => send<{ archived: boolean }>("DELETE", `/api/adventures/ideas/${id}`),
+  weekends: (weeks = 13) => get<WeekendView>(`/api/adventures/weekends?weeks=${weeks}`),
   generateIdeas: (constraints: string) => send<{ ideas: IdeaInput[] }>("POST", "/api/adventures/generate", { constraints }),
 
   code: () => get<CodeStatus>("/api/code"),

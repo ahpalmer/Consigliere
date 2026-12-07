@@ -11,7 +11,7 @@ A React + TypeScript app (`web/`) served by the agent itself. `npm run build` wr
 | Options | Every scored job, ranked, with search and tier, category, score and pay filters. A job that lists pay shows it against what you make now (from `comp/current.yaml`): ▲ beats your total pay, ≈ could, ▼ falls short; hover for the gap to your base and your total. The pay filter narrows to jobs that list pay, could beat your total, or beat it at the bottom of the range. Browsing doesn't mark anything as sent, so the Telegram digest is unaffected. |
 | Item | One posting: its listed pay against your base and your total pay, why it scored the way it did, the posting text, a Glassdoor link for researching the company, 👍/👎, Make active. **Paste full posting** replaces an alert email's snippet with the whole posting and re-scores the job (jobs from alert emails get a nudge to do it). |
 | Status | Kill switch, scoring backlog, Claude usage since start, last run of every source. |
-| Adventures | A second section, next to Jobs, only when the data pack has `adventures/settings.yaml` (the switcher in the top bar). **Upcoming**: what's planned, soonest first, with any prep and its day; plan one from scratch or from an idea; past ones wait for a ⭐1-5 rating (or "didn't happen"). **Ideas**: the idea bank (favorites first, then the best rated), search, add, edit, ♥, Plan it; `ideas:` in the settings file adds starting ideas, each once. **Generate**: say what you're after (budget, weather, distance) and get 5 ideas shaped by your ratings, favorites and `likes`; save the good ones or plan one straight away. **History**: everything done or skipped, with ratings and notes you can change. Telegram, every morning (`Adventures:ReminderCron`): prep that's due, the day before, the day of, the rating the day after (with ⭐ buttons), and a nudge when nothing's planned and the last adventure was `cadence_days` ago. |
+| Adventures | A second section, next to Jobs, only when the data pack has `adventures/settings.yaml` (the switcher in the top bar). **Upcoming**: the weekend calendar (M21) on top: the next 3 months with weekdays dimmed and weekends large, each free, partly taken (only events with a time) or booked (all-day events and planned adventures), from the calendars in `Adventures:Calendars`, with the number of free weekends up top; tap a free weekend to plan something on it. Below it, what's planned, soonest first, with any prep and its day; plan one from scratch or from an idea; past ones wait for a ⭐1-5 rating (or "didn't happen"). **Ideas**: the idea bank (favorites first, then the best rated), search, add, edit, ♥, Plan it; `ideas:` in the settings file adds starting ideas, each once. **Generate**: say what you're after (budget, weather, distance) and get 5 ideas shaped by your ratings, favorites and `likes`; save the good ones or plan one straight away. **History**: everything done or skipped, with ratings and notes you can change. Telegram, every morning (`Adventures:ReminderCron`): prep that's due, the day before, the day of, the rating the day after (with ⭐ buttons), and a nudge when nothing's planned and the last adventure was `cadence_days` ago. |
 | Code | Only when the data pack sets up a dev box ([dev-box.md](dev-box.md#the-code-page)): each repo, active or not, with **Continue Coding** and **New Session**, which wake the dev box first when it's asleep. |
 
 Telegram and the dashboard share everything: a draft started from either one shows up in the dashboard, and a step
@@ -34,9 +34,29 @@ at http://localhost:5173 and forwards `/api` to the agent.
 | `Web:Listen` | `127.0.0.1:8080` | Empty turns the dashboard off. |
 | `Web:Token` | (none) | Sign-in secret. Required whenever `Web:Listen` isn't loopback; the agent refuses to start otherwise. |
 
+| `Adventures:Calendars:<name>` | (none) | The weekend calendar's feeds, one per person (`Adventures:Calendars:Andrew`). Secrets only. |
+
 ```bash
 go run ./cmd/consigliere secrets set "Web:Token" "$(openssl rand -base64 32)"
 ```
+
+### Connecting a calendar
+
+Each calendar is read from its **secret address in iCal format**: read only, nothing to sign in to, and resetting it
+in Google cuts the bot off. In Google Calendar on a computer: Settings → under *Settings for my calendars*, the
+calendar → *Integrate calendar* → **Secret address in iCal format** (a link ending in `basic.ics`). Anyone with that
+link can read the calendar, so it goes in the bot's secrets, never in a file in a repo:
+
+```bash
+go run ./cmd/consigliere secrets set "Adventures:Calendars:Andrew" "https://calendar.google.com/calendar/ical/…/basic.ics"
+bash deploy/push-secrets.sh "<path to secrets.json>"
+bash deploy/restart.sh   # the bot reads secrets when it starts
+```
+
+The bot keeps each feed in memory for 15 minutes and stores nothing; only events that touch a Saturday or Sunday
+reach the page, with their title and time. Google refreshes the secret address every few hours, so a new event can
+take a while to show. Events marked *free* (Google's "Show as available", like birthdays) show but leave the weekend
+free. A calendar that can't be read shows a warning, and the rest still work.
 
 ## Security
 

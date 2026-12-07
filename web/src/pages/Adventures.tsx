@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Adventure, type AdventureInput, type Cost, type Idea, type IdeaInput } from "../api";
 import { Badge, ErrorNote, Panel } from "../components";
 import { useAction, useLoad } from "../hooks";
+import { WeekendCalendar } from "./WeekendCalendar";
 
 // The Adventures section (M13): Upcoming, Ideas, Generate and History. Reminders and the ask for a rating afterward
 // go out on Telegram; everything can also be done here.
@@ -108,8 +109,12 @@ export function AdventuresUpcoming() {
   const list = useLoad(() => api.adventures(), []);
   const [params, setParams] = useSearchParams();
   const fromIdea = Number(params.get("idea")) || null;
+  const onDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") ?? "") ? (params.get("date") as string) : "";
   const [planning, setPlanning] = useState(false);
   const data = list.data;
+  useEffect(() => {
+    if (onDate) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [onDate]);
 
   return (
     <>
@@ -118,17 +123,18 @@ export function AdventuresUpcoming() {
           <h1>Upcoming</h1>
           <p className="muted">What's planned, soonest first. Past ones wait here for a rating.</p>
         </div>
-        {!planning && !fromIdea && (
+        {!planning && !fromIdea && !onDate && (
           <button className="btn primary" onClick={() => setPlanning(true)}>
             Plan an adventure
           </button>
         )}
       </div>
       <ErrorNote message={list.error} />
-      {(planning || fromIdea) && (
-        <Panel title={fromIdea ? "Plan this idea" : "Plan an adventure"}>
+      {(planning || fromIdea || onDate) && (
+        <Panel title={fromIdea ? "Plan this idea" : onDate ? `Plan something for ${when(onDate, "", data?.today ?? onDate)}` : "Plan an adventure"}>
           <PlanForm
-            initial={{ ...blankPlan, ideaId: fromIdea }}
+            key={`${fromIdea}-${onDate}`}
+            initial={{ ...blankPlan, ideaId: fromIdea, date: onDate }}
             onCancel={() => {
               setPlanning(false);
               setParams({});
@@ -141,7 +147,8 @@ export function AdventuresUpcoming() {
           />
         </Panel>
       )}
-      {data && data.upcoming.length === 0 && !planning && !fromIdea && <p className="empty">Nothing planned. Pick something from Ideas, or generate a few.</p>}
+      <WeekendCalendar refresh={data?.upcoming.map((a) => `${a.id}:${a.date}`).join(",") ?? ""} />
+      {data && data.upcoming.length === 0 && !planning && !fromIdea && !onDate && <p className="empty">Nothing planned. Pick something from Ideas, or generate a few.</p>}
       <div className="stack">
         {data?.upcoming.map((a) => <UpcomingCard key={a.id} a={a} today={data.today} onChange={list.reload} />)}
       </div>
