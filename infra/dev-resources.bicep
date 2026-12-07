@@ -10,6 +10,8 @@ param monthlyBudget int
 param budgetEmail string
 param budgetStartDate string
 param botPrincipalId string
+param githubRepository string
+param githubEnvironment string
 
 var suffix = uniqueString(resourceGroup().id)
 
@@ -251,6 +253,58 @@ resource botStartsVm 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+// GitHub Actions signs in as this identity over OIDC, only from the dev box's GitHub environment, to rerun the setup
+// (deploy/dev.sh setup) when a merge to main changes it. That's root on the box through run-command, the same thing
+// the owner's own sign-in does by hand: whoever can merge to main can already change what the setup installs.
+resource githubIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-consigliere-dev-github'
+  location: location
+}
+
+resource githubFederation 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedIdentityCredentials@2023-01-31' = {
+  parent: githubIdentity
+  name: 'github-${githubEnvironment}'
+  properties: {
+    issuer: 'https://token.actions.githubusercontent.com'
+    subject: 'repo:${githubRepository}:environment:${githubEnvironment}'
+    audiences: ['api://AzureADTokenExchange']
+  }
+}
+
+// Read this deployment's outputs, see the VM's power state, start it if it's asleep (and deallocate it again after),
+// and run the setup on it. Nothing else: not the vault, the network or the VM's settings.
+resource setupRunner 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
+  name: guid(resourceGroup().id, 'setup-runner')
+  properties: {
+    roleName: 'Consigliere dev box setup runner (${resourceGroup().name})'
+    description: 'Read the dev box deployment and VM, start and deallocate it, and run its setup through run-command.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: [
+          'Microsoft.Resources/deployments/read'
+          'Microsoft.Compute/virtualMachines/read'
+          'Microsoft.Compute/virtualMachines/instanceView/read'
+          'Microsoft.Compute/virtualMachines/start/action'
+          'Microsoft.Compute/virtualMachines/deallocate/action'
+          'Microsoft.Compute/virtualMachines/runCommand/action'
+        ]
+        notActions: []
+      }
+    ]
+    assignableScopes: [resourceGroup().id]
+  }
+}
+
+resource githubRunsSetup 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(resourceGroup().id, githubIdentity.id, 'setup-runner')
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', setupRunner.name)
+    principalId: githubIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 // ---------- Budget ----------
 
 resource budget 'Microsoft.Consumption/budgets@2021-10-01' = {
@@ -284,3 +338,4 @@ resource budget 'Microsoft.Consumption/budgets@2021-10-01' = {
 output vmName string = vm.name
 output keyVaultName string = vault.name
 output devClientId string = devIdentity.properties.clientId
+output githubClientId string = githubIdentity.properties.clientId

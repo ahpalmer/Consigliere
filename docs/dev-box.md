@@ -12,7 +12,7 @@ sleep.
 | What | Where | Applied by |
 |---|---|---|
 | Azure resources: VM, network, Key Vault, identity, nightly shutdown, budget | `infra/dev.bicep`, `infra/dev.bicepparam` | you, with `az deployment sub create` |
-| The VM's setup: Tailscale SSH, the `dev` user, git, tmux, gh, Go, Node, .NET, PowerShell, Claude Code | `deploy/dev/setup.sh` | you, with `deploy/dev.sh setup` (safe to rerun) |
+| The VM's setup: Tailscale SSH, the `dev` user, git, tmux, gh, Go, Node, .NET, PowerShell, Claude Code | `deploy/dev/setup.sh` | you the first time, with `deploy/dev.sh setup` (safe to rerun); then `.github/workflows/dev-box.yml` on merge |
 | What runs on it: repo sync, the GitHub token helpers, the push guard, the agent for the Code page | `deploy/dev/box/` | copied in by `deploy/dev.sh setup` |
 | Which repos | `code/repos.yaml` in your data pack | you, by pushing a change to it |
 
@@ -120,6 +120,19 @@ Run these from the repo root in Git Bash, signed in to your **personal** Azure a
    ```
    It ends with the repos it has and `ready: ssh dev@consigliere-dev.<tailnet>.ts.net`.
 
+   **After this, merges do it for you.** `.github/workflows/dev-box.yml` reruns the setup whenever a merge to main
+   changes `deploy/dev/`, `deploy/dev.sh` or `deploy/lib.sh`. It signs in as `id-consigliere-dev-github`, which can
+   only read the dev box's deployment, start and deallocate its VM, and run the setup on it. If the VM is asleep it
+   wakes it for the setup and puts it back to sleep after. A rerun keeps the name, email and data pack URL the box
+   already has. To turn it on, once:
+   - **Settings → Environments → New environment** `dev-box`. Under *Deployment branches*, *Selected branches*: `main`.
+   - In it, **Environment secrets**: `AZURE_CLIENT_ID` (the `githubClientId` output of
+     `az deployment sub show -n consigliere-dev --query properties.outputs.githubClientId.value -o tsv`),
+     `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` (the same as the `production` environment's).
+   - **Secrets and variables → Actions → Variables**: repository variable `DEV_BOX_SETUP_ENABLED` = `true`.
+
+   Actions → dev-box → *Run workflow* reruns it on demand.
+
 7. **Sign in.** With Tailscale on:
    - **PC:** `ssh dev@consigliere-dev` (Windows' built-in OpenSSH works; so does `tailscale ssh dev@consigliere-dev`).
    - **Phone:** an SSH app such as Termius. Host `consigliere-dev`, user `dev`, no password or key.
@@ -186,7 +199,7 @@ How it works:
 ```bash
 bash deploy/dev.sh start   # start it (about a minute)
 bash deploy/dev.sh stop    # stop and deallocate: compute stops billing, the disk stays
-bash deploy/dev.sh setup   # reapply the setup, e.g. after bumping a pinned version
+bash deploy/dev.sh setup   # reapply the setup by hand (merges to main do it: Actions → dev-box)
 ```
 
 On the dev box, run `dev-sync` to sync right away and see what it does.

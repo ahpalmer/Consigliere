@@ -38,6 +38,12 @@ param budgetStartDate string
 @description('The owner\'s bot (infra/main.bicep): its identity may start this VM, for the dashboard\'s Code page.')
 param botResourceGroupName string = 'rg-consigliere'
 
+@description('The GitHub repository allowed to rerun the setup, as the GitHub sign-in token names it: owner@ownerId/name@repoId (the IDs come from https://api.github.com/repos/<owner>/<name>).')
+param githubRepository string
+
+@description('The GitHub environment whose runs may sign in as the dev box\'s GitHub identity (.github/workflows/dev-box.yml).')
+param githubEnvironment string = 'dev-box'
+
 resource botIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' existing = {
   scope: resourceGroup(botResourceGroupName)
   name: 'id-consigliere-app'
@@ -62,9 +68,14 @@ module resources 'dev-resources.bicep' = {
     budgetEmail: budgetEmail
     budgetStartDate: budgetStartDate
     botPrincipalId: botIdentity.properties.principalId
+    githubRepository: githubRepository
+    githubEnvironment: githubEnvironment
   }
 }
 
 output resourceGroup string = rg.name
 output vmName string = resources.outputs.vmName
 output keyVaultName string = resources.outputs.keyVaultName
+
+// The dev-box GitHub environment's AZURE_CLIENT_ID secret.
+output githubClientId string = resources.outputs.githubClientId

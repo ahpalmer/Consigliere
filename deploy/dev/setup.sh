@@ -8,10 +8,15 @@
 #   DEV_PACK_REPO    HTTPS clone URL of the data pack holding code/repos.yaml, the list of repos to sync
 #   GIT_USER_NAME    name and email on the dev user's commits
 #   GIT_USER_EMAIL
+#                    (these three may be left out on a rerun: the box keeps what the last run set)
 #   DEV_FILES        deploy/dev/box as a base64 .tar.gz: helper scripts, the pre-push hook, systemd units
 #
 # Every step checks or overwrites, so it's safe to rerun. Output is kept short: run-command returns only the last 4 KiB.
 set -eu
+# A rerun (such as .github/workflows/dev-box.yml's) keeps the values the first run set.
+[ -n "${DEV_PACK_REPO:-}" ] || DEV_PACK_REPO=$(sed -n 's/^DEV_PACK_REPO=//p' /etc/consigliere-dev/env 2>/dev/null || true)
+[ -n "${GIT_USER_NAME:-}" ] || GIT_USER_NAME=$(git config --file /home/dev/.gitconfig --get user.name 2>/dev/null || true)
+[ -n "${GIT_USER_EMAIL:-}" ] || GIT_USER_EMAIL=$(git config --file /home/dev/.gitconfig --get user.email 2>/dev/null || true)
 : "${KEY_VAULT_NAME:?}" "${AZURE_CLIENT_ID:?}" "${TS_HOSTNAME:?}" "${DEV_PACK_REPO:?}" "${GIT_USER_NAME:?}" "${GIT_USER_EMAIL:?}" "${DEV_FILES:?}"
 
 # Pinned like every dependency; bump to releases at least two weeks old, with their published hashes.
