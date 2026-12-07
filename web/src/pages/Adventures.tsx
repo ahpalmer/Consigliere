@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Adventure, type AdventureInput, type Cost, type Idea, type IdeaInput } from "../api";
 import { Badge, ErrorNote, Panel } from "../components";
 import { useAction, useLoad } from "../hooks";
@@ -26,7 +26,7 @@ export function when(date: string, time: string, today: string): string {
   return out;
 }
 
-function Stars({ value, onPick, disabled }: { value: number | null; onPick?: (n: number) => void; disabled?: boolean }) {
+export function Stars({ value, onPick, disabled }: { value: number | null; onPick?: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="stars" role={onPick ? "radiogroup" : undefined} aria-label="Rating">
       {[1, 2, 3, 4, 5].map((n) =>
@@ -178,6 +178,11 @@ function UpcomingCard({ a, today, onChange }: { a: Adventure; today: string; onC
       </div>
       {a.place && <p className="muted">{a.place}</p>}
       {a.notes && <p className="prewrap">{a.notes}</p>}
+      {a.ideaId && (
+        <p className="small">
+          <Link to={`/adventures/ideas/${a.ideaId}`}>The idea and its to-dos →</Link>
+        </p>
+      )}
       {a.prepNote && (
         <p className={prepDue ? "banner warn" : "muted small"}>
           Prep: {a.prepNote}
@@ -219,7 +224,7 @@ function UpcomingCard({ a, today, onChange }: { a: Adventure; today: string; onC
 const costs: Cost[] = ["", "$", "$$", "$$$", "$$$$"];
 const blankIdea: IdeaInput = { title: "", description: "", place: "", cost: "", duration: "", tags: [] };
 
-function IdeaForm({ initial, id, onDone, onCancel }: { initial: IdeaInput; id?: number; onDone: () => void; onCancel: () => void }) {
+export function IdeaForm({ initial, id, onDone, onCancel }: { initial: IdeaInput; id?: number; onDone: () => void; onCancel: () => void }) {
   const [i, setI] = useState(initial);
   const [tags, setTags] = useState(initial.tags.join(", "));
   const { run, busy, error } = useAction();
@@ -324,7 +329,7 @@ export function AdventureIdeas() {
   );
 }
 
-function IdeaFacts({ idea }: { idea: IdeaInput }) {
+export function IdeaFacts({ idea }: { idea: IdeaInput }) {
   const facts = [idea.cost, idea.duration, idea.place].filter(Boolean);
   return (
     <>
@@ -355,7 +360,9 @@ function IdeaCard({ idea, onChange }: { idea: Idea; onChange: () => Promise<void
   return (
     <section className="panel idea">
       <div className="row">
-        <h2 className="grow">{idea.title}</h2>
+        <h2 className="grow">
+          <Link to={`/adventures/ideas/${idea.id}`}>{idea.title}</Link>
+        </h2>
         <button
           className={idea.favorite ? "icon-btn fav on" : "icon-btn fav"}
           aria-label={idea.favorite ? "Unfavorite" : "Favorite"}
@@ -367,6 +374,11 @@ function IdeaCard({ idea, onChange }: { idea: Idea; onChange: () => Promise<void
         </button>
       </div>
       <IdeaFacts idea={idea} />
+      <p className="small">
+        <Link to={`/adventures/ideas/${idea.id}`}>
+          {idea.todos === 0 ? "Add to-dos" : idea.openTodos === 0 ? `All ${idea.todos} to-dos done ✓` : `${idea.openTodos} to-do${idea.openTodos === 1 ? "" : "s"} open`}
+        </Link>
+      </p>
       {idea.done > 0 && (
         <p className="muted small">
           Done {idea.done === 1 ? "once" : `${idea.done} times`}
