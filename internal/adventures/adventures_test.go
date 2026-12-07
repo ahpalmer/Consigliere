@@ -324,3 +324,80 @@ ideas:
 		t.Fatalf("archived starting idea came back: %+v", ideas)
 	}
 }
+
+func TestIdeaTodos(t *testing.T) {
+	f := newFixture(t, "cadence_days: 14\n")
+	idea, err := f.store.AddIdea(f.ctx, Idea{Title: "Kite surfing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(text, due string) *Todo {
+		t.Helper()
+		td, err := f.store.AddTodo(f.ctx, idea.ID, text, "", due, "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return td
+	}
+	teacher, gear, house := add("Find a teacher", ""), add("Buy used gear on Facebook", ""), add("Rent a beach house for two weeks", "2027-05-01")
+	if _, err := f.store.AddTodo(f.ctx, idea.ID, " ", "", "", "manual"); err == nil {
+		t.Error("an empty to-do should be refused")
+	}
+	if _, err := f.store.AddTodo(f.ctx, idea.ID, "x", "", "May", "manual"); err == nil {
+		t.Error("a bad due date should be refused")
+	}
+	if _, err := f.store.AddTodo(f.ctx, 999, "x", "", "", "manual"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a missing idea: %v", err)
+	}
+
+	titles := func() string {
+		todos, err := f.store.Todos(f.ctx, idea.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, td := range todos {
+			mark := " "
+			if td.Done {
+				mark = "x"
+			}
+			out = append(out, mark+td.Text)
+		}
+		return strings.Join(out, "|")
+	}
+	if got := titles(); got != " Find a teacher| Buy used gear on Facebook| Rent a beach house for two weeks" {
+		t.Fatal(got)
+	}
+
+	// Ticking one moves it below the open ones; reordering puts the rest in a new order.
+	done := true
+	if _, err := f.store.UpdateTodo(f.ctx, gear.ID, TodoInput{Done: &done}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.OrderTodos(f.ctx, idea.ID, []int64{house.ID, teacher.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := titles(); got != " Rent a beach house for two weeks| Find a teacher|xBuy used gear on Facebook" {
+		t.Fatal(got)
+	}
+	if _, err := f.store.OrderTodos(f.ctx, idea.ID, []int64{house.ID, 12345}); err == nil {
+		t.Error("ordering someone else's to-do should be refused")
+	}
+
+	notes := "Ask at Hatteras shops"
+	td, err := f.store.UpdateTodo(f.ctx, teacher.ID, TodoInput{Notes: &notes})
+	if err != nil || td.Notes != notes || td.Text != "Find a teacher" {
+		t.Fatalf("%+v %v", td, err)
+	}
+
+	got, _ := f.store.Idea(f.ctx, idea.ID)
+	if got.Todos != 3 || got.OpenTodos != 2 {
+		t.Errorf("counts = %d/%d", got.OpenTodos, got.Todos)
+	}
+	if err := f.store.DeleteTodo(f.ctx, gear.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.DeleteTodo(f.ctx, gear.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("deleting twice: %v", err)
+	}
+}

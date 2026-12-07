@@ -34,3 +34,6 @@ internal/web/dist/*
 !internal/web/dist/.gitkeep
 # Release tarballs (deploy/package.sh)
 /dist/
+
+# Python bytecode (CI and editors compile dev-agent)
+__pycache__/
