@@ -49,7 +49,14 @@ type Server struct {
 	}
 	Pack *datapack.Pack
 	// The Adventures section, when the data pack has adventures/settings.yaml.
-	Adventures    *adventures.Store
+	Adventures *adventures.Store
+	// The weekend calendar on Adventures (M21); nil or without calendars shows planned adventures only.
+	Calendars *adventures.Calendars
+	// The bot's help with an idea's to-dos (M23).
+	TodoPlanner interface {
+		Suggest(ctx context.Context, settings adventures.Settings, ideaID int64) ([]adventures.SuggestedTodo, error)
+		Help(ctx context.Context, settings adventures.Settings, todoID int64) (*adventures.Help, error)
+	}
 	IdeaGenerator interface {
 		Generate(ctx context.Context, settings adventures.Settings, constraints string) ([]adventures.Idea, error)
 	}

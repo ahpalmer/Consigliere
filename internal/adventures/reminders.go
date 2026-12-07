@@ -72,7 +72,40 @@ func (r *Reminders) Run(ctx context.Context) error {
 			}
 		}
 	}
+	if err := r.todosDue(ctx, today); err != nil {
+		return err
+	}
 	return r.nudge(ctx, settings, today)
+}
+
+// todoLead is how many days ahead a to-do's due date is mentioned.
+const todoLead = 3
+
+// todosDue mentions each open to-do once, when its due date is a few days off (or already past when it was added).
+func (r *Reminders) todosDue(ctx context.Context, today string) error {
+	s := r.Store
+	due, err := s.todos(ctx, `"Done" = 0 AND "Due" <> '' AND "Due" <= ? AND "RemindedOn" IS NULL
+		AND "IdeaId" IN (SELECT "Id" FROM "AdventureIdeas" WHERE "ArchivedAt" IS NULL) ORDER BY "Due", "Id"`, day(today, todoLead))
+	if err != nil {
+		return err
+	}
+	for _, t := range due {
+		idea, err := s.Idea(ctx, t.IdeaID)
+		if err != nil {
+			return err
+		}
+		label := "due " + When(&Adventure{Date: t.Due}, today)
+		if t.Due < today {
+			label = "was due " + When(&Adventure{Date: t.Due}, today)
+		}
+		if err := r.Channel.Notify(ctx, fmt.Sprintf("📝 %s: %s (%s)", idea.Title, t.Text, label)); err != nil {
+			return err
+		}
+		if _, err := s.DB.ExecContext(ctx, `UPDATE "AdventureTodos" SET "RemindedOn" = ? WHERE "Id" = ?`, today, t.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // nudge suggests planning something when nothing's planned and the last adventure (done, or past and waiting for its

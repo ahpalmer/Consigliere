@@ -101,8 +101,8 @@ Go services', 'remote', ?)`,
 		OfferReader:   comp.Extractor{LLM: fakeLLM{}, Owner: "Sam"},
 		Pack:          pack,
 		Adventures:    &adventures.Store{DB: db, Clock: clk, Location: location},
-		IdeaGenerator: fakeIdeas{},
-		Assets:        fstest.MapFS{"index.html": {Data: []byte("<!doctype html><div id=root></div>")}, "assets/app.js": {Data: []byte("1")}},
+		IdeaGenerator: fakeIdeas{}, TodoPlanner: fakePlanner{},
+		Assets: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><div id=root></div>")}, "assets/app.js": {Data: []byte("1")}},
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
@@ -552,6 +552,16 @@ func TestPastingTheFullPostingRescoresTheItem(t *testing.T) {
 	}
 }
 
+type fakePlanner struct{}
+
+func (fakePlanner) Suggest(_ context.Context, _ adventures.Settings, ideaID int64) ([]adventures.SuggestedTodo, error) {
+	return []adventures.SuggestedTodo{{Text: "Step for " + strconv.FormatInt(ideaID, 10)}}, nil
+}
+
+func (fakePlanner) Help(_ context.Context, _ adventures.Settings, todoID int64) (*adventures.Help, error) {
+	return &adventures.Help{Summary: "Do it"}, nil
+}
+
 type fakeIdeas struct{}
 
 func (fakeIdeas) Generate(_ context.Context, settings adventures.Settings, constraints string) ([]adventures.Idea, error) {
@@ -578,6 +588,37 @@ func TestAdventures(t *testing.T) {
 		t.Fatal("not favorited")
 	}
 
+	// To-dos on the idea (M22).
+	ideaPath := "/api/adventures/ideas/" + strconv.FormatInt(idea.ID, 10)
+	var todo adventures.Todo
+	if status := f.do("POST", ideaPath+"/todos", `{"text":"Buy a map","due":"2026-11-20"}`, &todo); status != http.StatusCreated || todo.Text != "Buy a map" {
+		t.Fatalf("add to-do: %d %+v", status, todo)
+	}
+	if status := f.do("PUT", "/api/adventures/todos/"+strconv.FormatInt(todo.ID, 10), `{"done":true}`, &todo); status != http.StatusOK || !todo.Done || todo.Text != "Buy a map" {
+		t.Fatalf("tick to-do: %d %+v", status, todo)
+	}
+	if status := f.do("POST", ideaPath+"/todos", `{"text":""}`, nil); status != http.StatusBadRequest {
+		t.Fatalf("an empty to-do: %d", status)
+	}
+	var page struct {
+		Idea  adventures.Idea
+		Todos []adventures.Todo
+	}
+	if status := f.do("GET", ideaPath, "", &page); status != http.StatusOK || len(page.Todos) != 1 || page.Idea.Todos != 1 || page.Idea.OpenTodos != 0 {
+		t.Fatalf("idea page: %d %+v", status, page)
+	}
+	if status := f.do("GET", "/api/adventures/ideas/999", "", nil); status != http.StatusNotFound {
+		t.Fatalf("a missing idea: %d", status)
+	}
+	var suggested struct{ Steps []adventures.SuggestedTodo }
+	if status := f.do("POST", ideaPath+"/todos/suggest", `{}`, &suggested); status != http.StatusOK || len(suggested.Steps) != 1 {
+		t.Fatalf("suggest: %d %+v", status, suggested)
+	}
+	var help adventures.Help
+	if status := f.do("POST", "/api/adventures/todos/"+strconv.FormatInt(todo.ID, 10)+"/help", `{}`, &help); status != http.StatusOK || help.Summary != "Do it" {
+		t.Fatalf("help: %d %+v", status, help)
+	}
+
 	var a adventures.Adventure
 	if status := f.do("POST", "/api/adventures", `{"ideaId":`+strconv.FormatInt(idea.ID, 10)+`,"date":"2026-11-01"}`, &a); status != http.StatusCreated || a.Title != "Hike Umstead" {
 		t.Fatalf("plan: %d %+v", status, a)
@@ -600,6 +641,20 @@ func TestAdventures(t *testing.T) {
 	}
 	if status := f.do("POST", "/api/adventures/999/skip", `{}`, nil); status != http.StatusNotFound {
 		t.Fatalf("skip a missing one: %d", status)
+	}
+
+	// The weekend calendar works with no calendars set up: just the weekends and planned adventures.
+	f.do("POST", "/api/adventures", `{"title":"Kayak","date":"2026-10-31"}`, nil)
+	var weekends adventures.WeekendView
+	if status := f.do("GET", "/api/adventures/weekends?weeks=3", "", &weekends); status != http.StatusOK {
+		t.Fatalf("weekends: %d", status)
+	}
+	if len(weekends.Weekends) != 3 || weekends.Weekends[0].Saturday != "2026-10-31" || weekends.Weekends[0].State != "booked" ||
+		weekends.Weekends[1].State != "free" || len(weekends.Calendars) != 0 {
+		t.Fatalf("weekends: %+v", weekends)
+	}
+	if status := f.do("GET", "/api/adventures/weekends?weeks=99", "", nil); status != http.StatusBadRequest {
+		t.Fatalf("too many weeks: %d", status)
 	}
 
 	var generated struct{ Ideas []adventures.Idea }

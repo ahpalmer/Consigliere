@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Adventure, type AdventureInput, type Cost, type Idea, type IdeaInput } from "../api";
 import { Badge, ErrorNote, Panel } from "../components";
 import { useAction, useLoad } from "../hooks";
+import { WeekendCalendar } from "./WeekendCalendar";
 
 // The Adventures section (M13): Upcoming, Ideas, Generate and History. Reminders and the ask for a rating afterward
 // go out on Telegram; everything can also be done here.
@@ -25,7 +26,7 @@ export function when(date: string, time: string, today: string): string {
   return out;
 }
 
-function Stars({ value, onPick, disabled }: { value: number | null; onPick?: (n: number) => void; disabled?: boolean }) {
+export function Stars({ value, onPick, disabled }: { value: number | null; onPick?: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="stars" role={onPick ? "radiogroup" : undefined} aria-label="Rating">
       {[1, 2, 3, 4, 5].map((n) =>
@@ -108,8 +109,12 @@ export function AdventuresUpcoming() {
   const list = useLoad(() => api.adventures(), []);
   const [params, setParams] = useSearchParams();
   const fromIdea = Number(params.get("idea")) || null;
+  const onDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get("date") ?? "") ? (params.get("date") as string) : "";
   const [planning, setPlanning] = useState(false);
   const data = list.data;
+  useEffect(() => {
+    if (onDate) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [onDate]);
 
   return (
     <>
@@ -118,17 +123,18 @@ export function AdventuresUpcoming() {
           <h1>Upcoming</h1>
           <p className="muted">What's planned, soonest first. Past ones wait here for a rating.</p>
         </div>
-        {!planning && !fromIdea && (
+        {!planning && !fromIdea && !onDate && (
           <button className="btn primary" onClick={() => setPlanning(true)}>
             Plan an adventure
           </button>
         )}
       </div>
       <ErrorNote message={list.error} />
-      {(planning || fromIdea) && (
-        <Panel title={fromIdea ? "Plan this idea" : "Plan an adventure"}>
+      {(planning || fromIdea || onDate) && (
+        <Panel title={fromIdea ? "Plan this idea" : onDate ? `Plan something for ${when(onDate, "", data?.today ?? onDate)}` : "Plan an adventure"}>
           <PlanForm
-            initial={{ ...blankPlan, ideaId: fromIdea }}
+            key={`${fromIdea}-${onDate}`}
+            initial={{ ...blankPlan, ideaId: fromIdea, date: onDate }}
             onCancel={() => {
               setPlanning(false);
               setParams({});
@@ -141,7 +147,8 @@ export function AdventuresUpcoming() {
           />
         </Panel>
       )}
-      {data && data.upcoming.length === 0 && !planning && !fromIdea && <p className="empty">Nothing planned. Pick something from Ideas, or generate a few.</p>}
+      <WeekendCalendar refresh={data?.upcoming.map((a) => `${a.id}:${a.date}`).join(",") ?? ""} />
+      {data && data.upcoming.length === 0 && !planning && !fromIdea && !onDate && <p className="empty">Nothing planned. Pick something from Ideas, or generate a few.</p>}
       <div className="stack">
         {data?.upcoming.map((a) => <UpcomingCard key={a.id} a={a} today={data.today} onChange={list.reload} />)}
       </div>
@@ -171,6 +178,11 @@ function UpcomingCard({ a, today, onChange }: { a: Adventure; today: string; onC
       </div>
       {a.place && <p className="muted">{a.place}</p>}
       {a.notes && <p className="prewrap">{a.notes}</p>}
+      {a.ideaId && (
+        <p className="small">
+          <Link to={`/adventures/ideas/${a.ideaId}`}>The idea and its to-dos →</Link>
+        </p>
+      )}
       {a.prepNote && (
         <p className={prepDue ? "banner warn" : "muted small"}>
           Prep: {a.prepNote}
@@ -212,7 +224,7 @@ function UpcomingCard({ a, today, onChange }: { a: Adventure; today: string; onC
 const costs: Cost[] = ["", "$", "$$", "$$$", "$$$$"];
 const blankIdea: IdeaInput = { title: "", description: "", place: "", cost: "", duration: "", tags: [] };
 
-function IdeaForm({ initial, id, onDone, onCancel }: { initial: IdeaInput; id?: number; onDone: () => void; onCancel: () => void }) {
+export function IdeaForm({ initial, id, onDone, onCancel }: { initial: IdeaInput; id?: number; onDone: () => void; onCancel: () => void }) {
   const [i, setI] = useState(initial);
   const [tags, setTags] = useState(initial.tags.join(", "));
   const { run, busy, error } = useAction();
@@ -317,7 +329,7 @@ export function AdventureIdeas() {
   );
 }
 
-function IdeaFacts({ idea }: { idea: IdeaInput }) {
+export function IdeaFacts({ idea }: { idea: IdeaInput }) {
   const facts = [idea.cost, idea.duration, idea.place].filter(Boolean);
   return (
     <>
@@ -348,7 +360,9 @@ function IdeaCard({ idea, onChange }: { idea: Idea; onChange: () => Promise<void
   return (
     <section className="panel idea">
       <div className="row">
-        <h2 className="grow">{idea.title}</h2>
+        <h2 className="grow">
+          <Link to={`/adventures/ideas/${idea.id}`}>{idea.title}</Link>
+        </h2>
         <button
           className={idea.favorite ? "icon-btn fav on" : "icon-btn fav"}
           aria-label={idea.favorite ? "Unfavorite" : "Favorite"}
@@ -360,6 +374,11 @@ function IdeaCard({ idea, onChange }: { idea: Idea; onChange: () => Promise<void
         </button>
       </div>
       <IdeaFacts idea={idea} />
+      <p className="small">
+        <Link to={`/adventures/ideas/${idea.id}`}>
+          {idea.todos === 0 ? "Add to-dos" : idea.openTodos === 0 ? `All ${idea.todos} to-dos done ✓` : `${idea.openTodos} to-do${idea.openTodos === 1 ? "" : "s"} open`}
+        </Link>
+      </p>
       {idea.done > 0 && (
         <p className="muted small">
           Done {idea.done === 1 ? "once" : `${idea.done} times`}
