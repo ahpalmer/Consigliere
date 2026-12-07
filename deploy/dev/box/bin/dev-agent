@@ -10,6 +10,7 @@ dev-agent.service runs it as dev.
   GET    /activity                          since when nothing has happened: no session output, no one logged in
   GET    /plan/<repo>?path=docs/roadmap.md  the repo's plan file on its default branch, and where open branches differ
   POST   /sessions/<name>/input {"text": ..} type a line into a session and press Enter (voice coding, docs/voice.md)
+  GET    /sessions/<name>/turn              the session's latest turn, from dev-voice-hook: prompt, waiting or reply
 
 A session is a tmux session named <repo>-<n> running dev-session, so it ends when Claude does, and over SSH
 `tmux attach -t <name>` shows the same terminal. Only tailnet machines tagged ALLOWED_TAG (the bot's) may ask, checked
@@ -75,6 +76,10 @@ def start(repo, mode):
             # A second `claude --continue` would fork the same conversation.
             return 409, {"error": f"{repo} already has a session open ({open_now[-1]}): open it in the Claude app"}
         name = next(f"{repo}-{i}" for i in itertools.count(1) if f"{repo}-{i}" not in open_now)
+        try:  # a new session under a reused name starts with no turns
+            os.remove(os.path.join(VOICE_STATE, name + ".json"))
+        except OSError:
+            pass
         out = run("tmux", "new-session", "-d", "-s", name, "-x", "200", "-y", "50", "-c", os.path.join(SRC, repo),
                   "/usr/local/bin/dev-session", repo, mode, name)
         if out.returncode != 0:
@@ -122,6 +127,21 @@ def send_input(name, text):
     if out.returncode != 0:
         return 500, {"error": f"tmux: {out.stderr.strip()}"}
     return 200, {"sent": text}
+
+
+VOICE_STATE = os.path.expanduser("~/.local/state/dev-voice")
+
+
+def latest_turn(name):
+    """Returns (HTTP status, reply): {seq, kind, at, text}, seq 0 before the session's first turn."""
+    if name not in {s["name"] for s in sessions()}:
+        return 404, {"error": f"no session {name}"}
+    try:
+        with open(os.path.join(VOICE_STATE, name + ".json")) as f:
+            t = json.load(f)
+        return 200, {"seq": int(t["seq"]), "kind": str(t["kind"]), "at": str(t["at"]), "text": str(t.get("text", ""))}
+    except (OSError, ValueError, KeyError, TypeError):
+        return 200, {"seq": 0, "kind": "", "at": "", "text": ""}
 
 
 def git(repo, *args):
@@ -246,6 +266,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/activity":
             return self.reply(200, activity())
         route, _, query = self.path.partition("?")
+        if route.startswith("/sessions/") and route.endswith("/turn"):
+            name = route.removeprefix("/sessions/").removesuffix("/turn")
+            if not NAME.match(name):
+                return self.reply(404, {"error": "not found"})
+            return self.reply(*latest_turn(name))
         if route.startswith("/plan/"):
             repo = route.removeprefix("/plan/")
             path = parse_qs(query).get("path", ["docs/roadmap.md"])[0]

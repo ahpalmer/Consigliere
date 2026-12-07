@@ -120,6 +120,8 @@ func TestSayingIntoACodeSession(t *testing.T) {
 	var typed []string
 	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/sessions/A-1/turn":
+			_, _ = w.Write([]byte(`{"seq":3,"kind":"reply","at":"2026-12-02T21:55:47Z","text":"Done."}`))
 		case "/sessions/A-1/input":
 			var body struct{ Text string }
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -146,6 +148,14 @@ func TestSayingIntoACodeSession(t *testing.T) {
 	}
 	if len(typed) != 1 {
 		t.Fatalf("typed %q", typed)
+	}
+
+	var turn devbox.Turn
+	if code := codeRequest(t, srv, "GET", "/api/code/sessions/A-1/turn", "", &turn); code != http.StatusOK || turn.Seq != 3 || turn.Text != "Done." {
+		t.Fatalf("turn = %d %+v", code, turn)
+	}
+	if code := codeRequest(t, srv, "GET", "/api/code/sessions/A-9/turn", "", nil); code != http.StatusNotFound {
+		t.Fatalf("ended session's turn = %d", code)
 	}
 }
 

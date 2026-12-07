@@ -211,6 +211,18 @@ export function VoiceSession() {
   const [log, setLog] = useState<{ who: "you" | "claude" | "note"; text: string }[]>([]);
   const listening = useRef<Listening | null>(null);
   const speaking = useRef<Speaking | null>(null);
+  // M27: the session's turns. seq is the last one seen (null until the first check, which only sets the baseline).
+  const seq = useRef<number | null>(null);
+  const lastSent = useRef("");
+  const queued = useRef<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [lastReply, setLastReply] = useState("");
+  const [talking, setTalking] = useState(false);
+  // Read through refs so the 2-second check always uses the current phase, voice and speed.
+  const phaseRef = useRef<Phase>("idle");
+  phaseRef.current = phase;
+  const voiceRef = useRef({ voices, settings });
+  voiceRef.current = { voices, settings };
 
   useEffect(() => {
     let release = () => {};
@@ -224,15 +236,76 @@ export function VoiceSession() {
 
   const say = (text: string) => {
     speaking.current?.cancel();
-    speaking.current = speak(text, { rate: settings.rate, voice: pickVoice(voices, settings.voice) });
-    return speaking.current.done;
+    setTalking(true);
+    const { voices: vs, settings: st } = voiceRef.current;
+    const s = speak(text, { rate: st.rate, voice: pickVoice(vs, st.voice) });
+    speaking.current = s;
+    void s.done.then(() => {
+      if (speaking.current === s) setTalking(false);
+    });
+    return s.done;
   };
+
+  /** Says it now, or after the owner's done talking. */
+  const announce = (text: string) => {
+    if (phaseRef.current === "listening" || phaseRef.current === "pending") queued.current = text;
+    else void say(text);
+  };
+
+  useEffect(() => {
+    if ((phase === "idle" || phase === "sent") && queued.current) {
+      const text = queued.current;
+      queued.current = null;
+      void say(text);
+    }
+  }, [phase]); // say reads everything else through refs
+
+  // Check the session's latest turn every 2 seconds while the page is open and visible.
+  useEffect(() => {
+    let stopped = false;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const t = await api.codeSessionTurn(name);
+        if (stopped) return;
+        if (seq.current === null) {
+          seq.current = t.seq; // what happened before the page opened isn't news
+          return;
+        }
+        if (t.seq === seq.current) return;
+        seq.current = t.seq;
+        if (t.kind === "prompt") {
+          setWorking(true);
+          if (t.text.trim() !== lastSent.current.trim()) setLog((l) => [...l, { who: "note", text: `From the app: ${t.text}` }]);
+        } else if (t.kind === "waiting") {
+          setLog((l) => [...l, { who: "note", text: t.text || "Claude is waiting for you." }]);
+          announce(`Claude is waiting for you. ${t.text} Check the app.`);
+        } else if (t.kind === "reply") {
+          setWorking(false);
+          setLastReply(t.text);
+          setLog((l) => [...l, { who: "claude", text: t.text }]);
+          announce(forListening(t.text) || "Done.");
+        }
+        setError("");
+      } catch (e) {
+        if (!stopped) setError(e instanceof Error ? e.message : String(e));
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 2000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [name]); // announce reads the phase, voice and speed through refs
 
   const send = async (text: string) => {
     setPhase("sending");
     setError("");
     try {
       const out = await api.sayToCodeSession(name, text);
+      lastSent.current = out.sent;
+      setWorking(true);
       setLog((l) => [...l, { who: "you", text: out.sent }]);
       setHeard("");
       setTyped("");
@@ -317,7 +390,21 @@ export function VoiceSession() {
         >
           {big}
         </button>
-        <p className="voice-heard">{heard || <span className="muted">What it hears shows here, then it's sent.</span>}</p>
+        <p className="voice-heard">
+          {heard || <span className="muted">{working ? "Claude is working on it…" : "What it hears shows here, then it's sent."}</span>}
+        </p>
+        <div className="row wrap">
+          {talking && (
+            <button className="btn small" onClick={() => (speaking.current?.cancel(), setTalking(false))}>
+              Stop talking
+            </button>
+          )}
+          {!talking && lastReply && (
+            <button className="btn small ghost" onClick={() => void say(forListening(lastReply))}>
+              Read it again
+            </button>
+          )}
+        </div>
         {phase === "pending" && (
           <button className="btn small primary" onClick={() => void send(heard)}>
             Send now
