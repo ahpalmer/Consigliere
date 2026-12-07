@@ -101,8 +101,8 @@ Go services', 'remote', ?)`,
 		OfferReader:   comp.Extractor{LLM: fakeLLM{}, Owner: "Sam"},
 		Pack:          pack,
 		Adventures:    &adventures.Store{DB: db, Clock: clk, Location: location},
-		IdeaGenerator: fakeIdeas{},
-		Assets:        fstest.MapFS{"index.html": {Data: []byte("<!doctype html><div id=root></div>")}, "assets/app.js": {Data: []byte("1")}},
+		IdeaGenerator: fakeIdeas{}, TodoPlanner: fakePlanner{},
+		Assets: fstest.MapFS{"index.html": {Data: []byte("<!doctype html><div id=root></div>")}, "assets/app.js": {Data: []byte("1")}},
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
@@ -552,6 +552,16 @@ func TestPastingTheFullPostingRescoresTheItem(t *testing.T) {
 	}
 }
 
+type fakePlanner struct{}
+
+func (fakePlanner) Suggest(_ context.Context, _ adventures.Settings, ideaID int64) ([]adventures.SuggestedTodo, error) {
+	return []adventures.SuggestedTodo{{Text: "Step for " + strconv.FormatInt(ideaID, 10)}}, nil
+}
+
+func (fakePlanner) Help(_ context.Context, _ adventures.Settings, todoID int64) (*adventures.Help, error) {
+	return &adventures.Help{Summary: "Do it"}, nil
+}
+
 type fakeIdeas struct{}
 
 func (fakeIdeas) Generate(_ context.Context, settings adventures.Settings, constraints string) ([]adventures.Idea, error) {
@@ -599,6 +609,14 @@ func TestAdventures(t *testing.T) {
 	}
 	if status := f.do("GET", "/api/adventures/ideas/999", "", nil); status != http.StatusNotFound {
 		t.Fatalf("a missing idea: %d", status)
+	}
+	var suggested struct{ Steps []adventures.SuggestedTodo }
+	if status := f.do("POST", ideaPath+"/todos/suggest", `{}`, &suggested); status != http.StatusOK || len(suggested.Steps) != 1 {
+		t.Fatalf("suggest: %d %+v", status, suggested)
+	}
+	var help adventures.Help
+	if status := f.do("POST", "/api/adventures/todos/"+strconv.FormatInt(todo.ID, 10)+"/help", `{}`, &help); status != http.StatusOK || help.Summary != "Do it" {
+		t.Fatalf("help: %d %+v", status, help)
 	}
 
 	var a adventures.Adventure

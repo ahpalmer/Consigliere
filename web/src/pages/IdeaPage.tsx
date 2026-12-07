@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, type Todo } from "../api";
+import { api, type SuggestedTodo, type Todo, type TodoHelp } from "../api";
 import { Badge, ErrorNote, Panel } from "../components";
 import { useAction, useLoad } from "../hooks";
 import { IdeaFacts, IdeaForm, Stars, when } from "./Adventures";
@@ -67,7 +67,8 @@ export function IdeaPage() {
       )}
 
       <Panel title={open.length ? `To do (${open.length})` : "To do"}>
-        {todos.length === 0 && <p className="muted">Break it into steps: who to call, what to buy, what to book and by when.</p>}
+        {todos.length === 0 && <p className="muted">Break it into steps: who to call, what to buy, what to book and by when. Or let the bot suggest some.</p>}
+        <Suggest ideaId={idea.id} today={today} onAdded={page.reload} />
         <ul className="checklist todos">
           {open.map((t, i) => (
             <TodoRow
@@ -167,6 +168,7 @@ function TodoRow({
   last?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const [helping, setHelping] = useState(false);
   const [text, setText] = useState(t.text);
   const [due, setDue] = useState(t.due);
   const [notes, setNotes] = useState(t.notes);
@@ -204,6 +206,11 @@ function TodoRow({
               </button>
             </>
           )}
+          {!t.done && (
+            <button className="icon-btn" aria-label="Help with this" aria-expanded={helping} title="Help with this" onClick={() => setHelping(!helping)}>
+              ✨
+            </button>
+          )}
           <button className="icon-btn" aria-label={editing ? "Close" : "Edit and notes"} aria-expanded={editing} onClick={() => setEditing(!editing)}>
             {editing ? "×" : t.notes ? "✎ notes" : "✎"}
           </button>
@@ -239,8 +246,194 @@ function TodoRow({
           </div>
         </div>
       )}
+      {helping && <HelpPanel t={t} today={today} onChange={onChange} onClose={() => setHelping(false)} />}
       {!editing && t.notes && <p className="muted small prewrap todo-notes">{t.notes}</p>}
       <ErrorNote message={error} />
     </li>
+  );
+}
+
+// --- the bot's help (M23) ---
+
+/** Steps the bot suggests for the idea, ticked by default; only the ticked ones are added. */
+function Suggest({ ideaId, today, onAdded }: { ideaId: number; today: string; onAdded: () => Promise<void> }) {
+  const [steps, setSteps] = useState<SuggestedTodo[] | null>(null);
+  const [picked, setPicked] = useState<boolean[]>([]);
+  const ask = useAction();
+  const add = useAction();
+  if (!steps) {
+    return (
+      <div className="row">
+        <button
+          className="btn small"
+          disabled={ask.busy}
+          onClick={async () => {
+            const out = await ask.run(() => api.suggestTodos(ideaId));
+            if (out) {
+              setSteps(out.steps);
+              setPicked(out.steps.map(() => true));
+            }
+          }}
+        >
+          {ask.busy ? "Thinking…" : "✨ Suggest steps"}
+        </button>
+        <ErrorNote message={ask.error} />
+      </div>
+    );
+  }
+  const chosen = steps.filter((_, i) => picked[i]);
+  return (
+    <div className="subform suggestions">
+      <strong>Suggested steps</strong>
+      {steps.length === 0 && <p className="muted">Nothing new to suggest: the list already covers it.</p>}
+      <ul className="checklist">
+        {steps.map((st, i) => (
+          <li key={st.text}>
+            <label>
+              <input type="checkbox" checked={picked[i] ?? false} onChange={(e) => setPicked(picked.map((p, j) => (j === i ? e.target.checked : p)))} />
+              <span>
+                {st.text}
+                {st.due && <span className="muted small"> · by {when(st.due, "", today)}</span>}
+                {st.why && <span className="muted small"> · {st.why}</span>}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="row">
+        <button
+          className="btn small primary"
+          disabled={add.busy || chosen.length === 0}
+          onClick={async () => {
+            const ok = await add.run(async () => {
+              for (const st of chosen) await api.addTodo(ideaId, { text: st.text, due: st.due, source: "suggested" });
+              return true;
+            });
+            if (ok) {
+              setSteps(null);
+              await onAdded();
+            }
+          }}
+        >
+          Add {chosen.length === 1 ? "this step" : `these ${chosen.length}`}
+        </button>
+        <button className="btn small ghost" onClick={() => setSteps(null)}>
+          Never mind
+        </button>
+      </div>
+      <ErrorNote message={add.error} />
+    </div>
+  );
+}
+
+/** Help as plain text, for keeping in the to-do's notes. */
+export function helpAsNotes(h: TodoHelp): string {
+  const parts = [h.summary];
+  if (h.steps.length) parts.push(h.steps.map((s, i) => `${i + 1}. ${s}`).join("\n"));
+  if (h.searches.length) parts.push(h.searches.map((s) => `${s.label}: ${s.url}`).join("\n"));
+  if (h.draft.message) parts.push(`Message${h.draft.to ? ` to ${h.draft.to}` : ""}:\n${h.draft.message}`);
+  return parts.filter(Boolean).join("\n\n");
+}
+
+function HelpPanel({ t, today, onChange, onClose }: { t: Todo; today: string; onChange: () => Promise<void>; onClose: () => void }) {
+  const [help, setHelp] = useState<TodoHelp | null>(null);
+  const [copied, setCopied] = useState(false);
+  const ask = useAction();
+  const save = useAction();
+  const load = async () => {
+    const out = await ask.run(() => api.todoHelp(t.id));
+    if (out) setHelp(out);
+  };
+  useEffect(() => {
+    void load();
+    // Ask once when the panel opens; "Ask again" asks again.
+  }, []);
+  if (!help) {
+    return (
+      <div className="subform help">
+        {ask.busy ? <p className="muted">Working out how to get this done…</p> : <ErrorNote message={ask.error} />}
+        {!ask.busy && (
+          <div className="row">
+            <button className="btn small" onClick={() => void load()}>
+              Try again
+            </button>
+            <button className="btn small ghost" onClick={onClose}>
+              Close
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="subform help">
+      <p>{help.summary}</p>
+      {help.steps.length > 0 && (
+        <ol className="steps">
+          {help.steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      )}
+      {help.searches.length > 0 && (
+        <div className="row wrap">
+          {help.searches.map((s) => (
+            <a key={s.url} className="btn small" href={s.url} target="_blank" rel="noreferrer">
+              {s.label} ↗
+            </a>
+          ))}
+        </div>
+      )}
+      {help.draft.message && (
+        <div className="draft-box">
+          <span className="muted small">Message{help.draft.to && ` to ${help.draft.to}`}</span>
+          <p className="prewrap">{help.draft.message}</p>
+          <button
+            className="btn small"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(help.draft.message);
+                setCopied(true);
+              } catch {
+                setCopied(false);
+              }
+            }}
+          >
+            {copied ? "Copied ✓" : "Copy"}
+          </button>
+        </div>
+      )}
+      <div className="row wrap">
+        {help.weekend && help.weekend !== t.due && (
+          <button
+            className="btn small primary"
+            disabled={save.busy}
+            onClick={async () => (await save.run(() => api.updateTodo(t.id, { due: help.weekend }))) && onChange()}
+          >
+            Put it on {when(help.weekend, "", today)} (free)
+          </button>
+        )}
+        <button
+          className="btn small"
+          disabled={save.busy}
+          onClick={async () => {
+            const notes = [t.notes, helpAsNotes(help)].filter(Boolean).join("\n\n");
+            if (await save.run(() => api.updateTodo(t.id, { notes }))) {
+              onClose();
+              await onChange();
+            }
+          }}
+        >
+          Keep in notes
+        </button>
+        <button className="btn small ghost" disabled={ask.busy} onClick={() => void load()}>
+          {ask.busy ? "Thinking…" : "Ask again"}
+        </button>
+        <button className="btn small ghost" onClick={onClose}>
+          Close
+        </button>
+      </div>
+      <ErrorNote message={save.error || ask.error} />
+    </div>
   );
 }

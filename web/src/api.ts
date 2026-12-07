@@ -390,6 +390,23 @@ export interface Todo {
   doneAt: string | null;
 }
 
+/** A step the bot suggests for an idea (M23); nothing's saved until it's added. */
+export interface SuggestedTodo {
+  text: string;
+  due: string;
+  why: string;
+}
+
+/** The bot's help with one to-do (M23). */
+export interface TodoHelp {
+  summary: string;
+  steps: string[];
+  searches: { label: string; kind: "web" | "maps" | "marketplace" | "youtube"; query: string; url: string }[];
+  draft: { to: string; message: string };
+  /** A free weekend's Saturday, for a to-do that needs a date, or "". */
+  weekend: string;
+}
+
 export type TodoInput = Partial<Pick<Todo, "text" | "notes" | "due" | "done">>;
 
 export type IdeaInput = Pick<Idea, "title" | "description" | "place" | "cost" | "duration" | "tags"> & { favorite?: boolean; source?: string };
@@ -516,7 +533,9 @@ export const api = {
   favoriteIdea: (id: number, favorite: boolean) => send<Idea>("POST", `/api/adventures/ideas/${id}/favorite`, { favorite }),
   archiveIdea: (id: number) => send<{ archived: boolean }>("DELETE", `/api/adventures/ideas/${id}`),
   idea: (id: number) => get<{ today: string; idea: Idea; todos: Todo[]; adventures: Adventure[] }>(`/api/adventures/ideas/${id}`),
-  addTodo: (ideaId: number, t: { text: string; notes?: string; due?: string }) => send<Todo>("POST", `/api/adventures/ideas/${ideaId}/todos`, t),
+  suggestTodos: (ideaId: number) => send<{ steps: SuggestedTodo[] }>("POST", `/api/adventures/ideas/${ideaId}/todos/suggest`, {}),
+  todoHelp: (id: number) => send<TodoHelp>("POST", `/api/adventures/todos/${id}/help`, {}),
+  addTodo: (ideaId: number, t: { text: string; notes?: string; due?: string; source?: "manual" | "suggested" }) => send<Todo>("POST", `/api/adventures/ideas/${ideaId}/todos`, t),
   updateTodo: (id: number, t: TodoInput) => send<Todo>("PUT", `/api/adventures/todos/${id}`, t),
   deleteTodo: (id: number) => send<{ deleted: boolean }>("DELETE", `/api/adventures/todos/${id}`),
   orderTodos: (ideaId: number, ids: number[]) => send<{ todos: Todo[] }>("POST", `/api/adventures/ideas/${ideaId}/todos/order`, { ids }),
