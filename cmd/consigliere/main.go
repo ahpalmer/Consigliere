@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"sort"
@@ -178,6 +179,8 @@ func run(ctx context.Context, configPath, secretsPath string) error {
 	codeBox := &devbox.Box{Pack: pack, Tokens: azure.ManagedIdentityFromEnv(), DB: db, Clock: clk}
 	// Adventures (M13): its job and buttons do nothing for a bot whose data pack doesn't turn the section on.
 	adventureStore := &adventures.Store{DB: db, Clock: clk, Location: location}
+	adventureCalendars := &adventures.Calendars{URLs: cfg.Adventures.Calendars, HTTP: &http.Client{Timeout: 30 * time.Second},
+		Clock: clk, Location: location}
 
 	chat := llm.NewChat(llmClient, llm.SystemPrompt(cfg.Agent.OwnerName))
 	receiver := &telegram.Receiver{API: tg, Sender: sender, Router: router.New(state, chat, usage, radarCommands, pipelineCommands, &devbox.Commands{Box: codeBox}),
@@ -213,7 +216,9 @@ func run(ctx context.Context, configPath, secretsPath string) error {
 			Catalog: catalog, Scoring: scoring, State: state, Usage: usage, Clock: clk,
 			Code:   codeBox,
 			Offers: &comp.Offers{DB: db, Clock: clk}, OfferReader: comp.Extractor{LLM: llmClient, Owner: cfg.Agent.OwnerName}, Pack: pack,
-			Adventures: adventureStore, IdeaGenerator: adventures.Generator{LLM: llmClient, Owner: cfg.Agent.OwnerName, Store: adventureStore}}
+			Adventures: adventureStore, Calendars: adventureCalendars,
+			TodoPlanner:   adventures.Planner{LLM: llmClient, Owner: cfg.Agent.OwnerName, Store: adventureStore, Calendars: adventureCalendars},
+			IdeaGenerator: adventures.Generator{LLM: llmClient, Owner: cfg.Agent.OwnerName, Store: adventureStore}}
 	}
 
 	// Run until Ctrl+C / SIGTERM, then stop in order: polling, scheduling and the dashboard first, then background

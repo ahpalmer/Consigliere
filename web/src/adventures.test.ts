@@ -13,3 +13,17 @@ describe("when", () => {
     expect(when("2027-01-02", "", "2026-12-05")).toMatch(/2027/);
   });
 });
+
+describe("help as notes", () => {
+  it("keeps the summary, steps, links and message", async () => {
+    const { helpAsNotes } = await import("./pages/IdeaPage");
+    const text = helpAsNotes({
+      summary: "Call two schools.",
+      steps: ["Search", "Call"],
+      searches: [{ label: "Schools", kind: "maps", query: "kite school", url: "https://www.google.com/maps/search/kite%20school" }],
+      draft: { to: "an instructor", message: "Hi!" },
+      weekend: "",
+    });
+    expect(text).toBe("Call two schools.\n\n1. Search\n2. Call\n\nSchools: https://www.google.com/maps/search/kite%20school\n\nMessage to an instructor:\nHi!");
+  });
+});
